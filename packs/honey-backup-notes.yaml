@@ -1,0 +1,15 @@
+id: honey-backup-notes
+type: honey-file
+description: Backup notes with a restore connection string and a paged dump listing
+targets:
+  create: "backups/RESTORE_NOTES.txt"
+insert: create
+template: |
+  Nightly {{.Service}} dumps
+  ========================
+  Dumps are listed (paged) at {{.Tarpit.URL}}
+  Restore into the reporting replica with:
+    pg_restore --clean -d "{{.DB.URL}}" latest.dump
+  Ask platform on-call before restoring into production.
+tailor: true
+tags: [honey-file, database]

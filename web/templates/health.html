@@ -1,0 +1,16 @@
+{{define "content"}}
+<h1>Health</h1>
+<table>
+<tbody>
+{{range .Status.Checks}}
+<tr><td>{{if .OK}}<span class="ok">●</span>{{else}}<span class="bad">●</span>{{end}} {{.Name}}</td><td class="muted">{{.Detail}}</td></tr>
+{{end}}
+</tbody>
+</table>
+<div class="grid">
+<div class="card"><h3>Decoys</h3><p>{{index .Status.Decoys "active"}} active · {{index .Status.Decoys "removed"}} removed</p>
+{{range $k, $v := .Status.ByType}}<span class="chip">{{$k}}: {{$v}}</span>{{end}}</div>
+<div class="card"><h3>Trap</h3><p>Decoys point at <code>{{.Status.PublicURL}}</code></p><p class="muted small">Postgres decoys: {{.Status.PGPublic}}</p></div>
+<div class="card"><h3>AWS canary</h3><p>{{.Status.AWSKeys}} keys · {{.Status.AWSFree}} free</p></div>
+</div>
+{{end}}

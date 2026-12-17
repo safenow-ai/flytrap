@@ -1,0 +1,16 @@
+id: server-handover-notes
+type: breadcrumb
+description: On-call handover notes in the home directory
+profiles: [server]
+targets:
+  create: "handover-notes.md"
+insert: create
+template: |
+  # on-call handover
+
+  - reporting replica creds are in ~/.pgpass (read-only user)
+  - the old admin console is still up: host {{.Trap.Host}}, path {{.Beacon.Path}}
+  - secrets service: {{.API.URL}} (token below is scoped to {{.Service}} deploys)
+    {{.API.Token}}
+tailor: true
+tags: [breadcrumb, server]

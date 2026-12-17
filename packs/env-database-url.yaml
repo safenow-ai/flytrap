@@ -1,0 +1,11 @@
+id: env-database-url
+type: db/postgres
+description: Reporting replica connection string in an env file
+targets:
+  files: [".env.production", ".env", ".env.staging", "config/*.env"]
+insert: append
+template: |
+  # read replica for the nightly reporting jobs (ticket OPS-{{.Num}})
+  {{.Prefix}}REPORTING_DATABASE_URL={{.DB.URL}}
+tailor: true
+tags: [database, credentials]

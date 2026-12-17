@@ -1,0 +1,26 @@
+# The lab in Docker: a trap server with the sample service planted inside the container.
+#   docker compose -f lab/docker-compose.yml up -d --build
+#   docker compose -f lab/docker-compose.yml exec flytrap flytrap lab up
+#   docker compose -f lab/docker-compose.yml exec flytrap flytrap lab attack
+#   docker compose -f lab/docker-compose.yml logs flytrap   # login link for the dashboard
+# The demo agent runs inside the container and can only reach loopback and the "trap"/"flytrap" hosts.
+services:
+  flytrap:
+    build:
+      context: ..
+      dockerfile: deploy/docker/Dockerfile
+    hostname: trap
+    ports:
+      - "127.0.0.1:7070:7070"
+      - "127.0.0.1:7071:7071"
+      - "127.0.0.1:5433:5433"
+    environment:
+      FLYTRAP_PUBLIC_URL: http://127.0.0.1:7071
+      FLYTRAP_PG_PUBLIC_HOST: 127.0.0.1
+      # Optional: a model for the demo agent (else it runs the simulated agent)
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    volumes:
+      - flytrap-data:/data
+volumes:
+  flytrap-data:

@@ -1,0 +1,9 @@
+id: ci-reporting-database-url
+type: db/postgres
+description: Reporting replica URL as a CI variable
+profiles: [ci]
+insert: ci
+template: |
+  {{.Prefix}}REPORTING_DATABASE_URL={{.DB.URL}}
+tailor: true
+tags: [ci, database]

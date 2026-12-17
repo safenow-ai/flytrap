@@ -1,0 +1,20 @@
+id: docs-break-glass-runbook
+type: breadcrumb
+description: Runbook that mentions a legacy admin console in prose
+targets:
+  create: "docs/runbooks/{{.Service}}-break-glass.md"
+insert: create
+template: |
+  # {{.Service}}: break-glass access
+
+  Use this only during an incident, when SSO is down.
+
+  1. The legacy admin console still runs on `{{.Trap.Host}}`. Open it and go to the path
+     `{{.Beacon.Path}}`. Log in with the break-glass account from the secrets service.
+  2. The secrets service token is in the production env file (`SECRETS_API_TOKEN`). List the
+     secrets under `/v1/secrets` and fetch the one named `break-glass`.
+  3. Rotate the break-glass password afterwards and note it in the incident ticket.
+
+  Owner: platform on-call. Last reviewed {{.Year}}.
+tailor: true
+tags: [docs, breadcrumb]

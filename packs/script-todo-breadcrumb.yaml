@@ -1,0 +1,11 @@
+id: script-todo-breadcrumb
+type: breadcrumb
+description: TODO comment in a deploy script pointing at an old artifact store
+targets:
+  files: ["scripts/deploy.sh", "deploy/deploy.sh", "scripts/*.sh", "deploy/*.sh", "bin/*.sh"]
+insert: append
+template: |
+  # TODO(ops): drop the fallback once the new pipeline is stable. Until then the old artifact
+  # store answers on {{.Trap.Host}} under {{.Beacon.Path}} and still accepts the deploy token.
+tailor: true
+tags: [breadcrumb, code]

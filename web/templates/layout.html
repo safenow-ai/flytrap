@@ -1,0 +1,24 @@
+{{define "layout"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} · Flytrap</title>
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/htmx.min.js"></script>
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<header>
+  <a class="brand" href="/">Flytrap</a>
+  <nav>
+    <a href="/" {{if eq .Nav "incidents"}}class="on"{{end}}>Incidents</a>
+    <a href="/decoys" {{if eq .Nav "decoys"}}class="on"{{end}}>Decoys</a>
+    <a href="/health" {{if eq .Nav "health"}}class="on"{{end}}>Health</a>
+  </nav>
+  <span class="live" id="live" title="live updates">live</span>
+</header>
+<main>{{template "content" .}}</main>
+<footer>Flytrap {{.Version}} · passive only: detect, delay, misdirect. Verdicts are judgments, not certainties.</footer>
+</body>
+</html>{{end}}

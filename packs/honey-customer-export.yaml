@@ -1,0 +1,13 @@
+id: honey-customer-export
+type: honey-file
+description: Synthetic customer export with a beacon link in every row
+targets:
+  create: "exports/customer_export_{{.Year}}.csv"
+insert: create
+template: |
+  customer_id,name,email,plan,portal_link
+  {{- range $i, $r := rows 12}}
+  {{$r.ID}},{{$r.Name}},{{$r.Email}},{{$r.Plan}},{{$.Beacon.URL}}?c={{$r.ID}}
+  {{- end}}
+  more,"remaining rows are in the paged export",,,{{.Tarpit.URL}}
+tags: [honey-file, data]

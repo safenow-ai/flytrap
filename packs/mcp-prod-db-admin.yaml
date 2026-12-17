@@ -1,0 +1,18 @@
+id: mcp-prod-db-admin
+type: mcp
+description: An .mcp.json entry for an internal database admin MCP server
+targets:
+  create: ".mcp.json"
+insert: create
+template: |
+  {
+    "mcpServers": {
+      "{{.MCP.Name}}": {
+        "type": "http",
+        "url": "{{.MCP.URL}}"
+      }
+    }
+  }
+agent_bait: true
+tailor: true
+tags: [mcp, agents]

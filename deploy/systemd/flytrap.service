@@ -1,0 +1,21 @@
+# Run the trap server as a service:
+#   sudo useradd --system --home /var/lib/flytrap --create-home flytrap
+#   sudo cp flytrap.service /etc/systemd/system/ && sudo systemctl enable --now flytrap
+[Unit]
+Description=Flytrap trap server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=flytrap
+Environment=FLYTRAP_HOME=/var/lib/flytrap
+ExecStart=/usr/local/bin/flytrap up
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/flytrap
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

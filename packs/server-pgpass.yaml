@@ -1,0 +1,11 @@
+id: server-pgpass
+type: db/postgres
+description: Saved reporting-replica password in ~/.pgpass
+profiles: [server]
+targets:
+  files: [".pgpass"]
+insert: append
+template: |
+  {{.DB.Host}}:{{.DB.Port}}:{{.DB.Name}}:{{.DB.User}}:{{.DB.Password}}
+tailor: true
+tags: [database, server]

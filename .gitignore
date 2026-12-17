@@ -1,0 +1,8 @@
+/dist/
+/flytrap
+*.db
+*.db-shm
+*.db-wal
+*.jsonl
+.terraform/
+*.tfstate*

@@ -1,0 +1,16 @@
+:root{--bg:#0f1113;--panel:#171a1d;--line:#2a2f34;--fg:#e8eaed;--muted:#9aa3ab;--accent:#7bd389;--ai:#ff7a45;--scan:#f5b83d;--human:#e5484d;--int:#6aa9ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{display:flex;align-items:center;gap:24px;padding:12px 24px;border-bottom:1px solid var(--line);background:var(--panel)}
+.brand{font-weight:700;color:var(--accent);text-decoration:none;font-size:16px}nav a{color:var(--muted);text-decoration:none;margin-right:16px}nav a.on,nav a:hover{color:var(--fg)}
+.live{margin-left:auto;font-size:12px;color:var(--muted)}.live.on{color:var(--accent)}.live.on:before{content:"● "}
+main{max-width:1200px;margin:0 auto;padding:24px}footer{color:var(--muted);font-size:12px;text-align:center;padding:24px}
+h1{font-size:22px;margin:0 0 8px}h2{font-size:17px;margin:28px 0 10px}h3{font-size:13px;margin:0 0 8px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+a{color:var(--fg)}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:500;font-size:12px}tr.row{cursor:pointer}tr.row:hover{background:#1d2125}tr.removed{opacity:.5}
+code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;background:#22262a;padding:1px 5px;border-radius:4px}
+.muted{color:var(--muted)}.small{font-size:12px}.chip{display:inline-block;font-size:11px;padding:1px 7px;margin:2px 4px 2px 0;border:1px solid var(--line);border-radius:999px;color:var(--muted)}
+.badge{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:6px;background:#2a2f34}
+.badge.ai_agent{background:var(--ai);color:#1a0d05}.badge.scanner{background:var(--scan);color:#1a1405}.badge.human{background:var(--human)}.badge.internal_agent{background:var(--int);color:#06101f}.badge.test{background:var(--accent);color:#06140a}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin:16px 0}.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:12px 0}
+.card.warn{border-color:#5a3b1c}.empty{padding:40px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:10px}
+.ok{color:var(--accent)}.bad{color:var(--human)}.kind{font:12px ui-monospace,monospace}.kind.tripwire,.kind.mcp-call{color:var(--ai);font-weight:700}

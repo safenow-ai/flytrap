@@ -1,0 +1,13 @@
+# Used by GoReleaser: copies the prebuilt binary for the target platform.
+FROM gcr.io/distroless/static-debian12:nonroot
+ARG TARGETPLATFORM
+COPY ${TARGETPLATFORM}/flytrap /usr/local/bin/flytrap
+ENV FLYTRAP_HOME=/data \
+    FLYTRAP_DASHBOARD_ADDR=0.0.0.0:7070 \
+    FLYTRAP_TRAP_ADDR=0.0.0.0:7071 \
+    FLYTRAP_PG_ADDR=0.0.0.0:5433
+WORKDIR /data
+EXPOSE 7070 7071 5433
+USER nonroot
+ENTRYPOINT ["/usr/local/bin/flytrap"]
+CMD ["up"]

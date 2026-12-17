@@ -1,0 +1,21 @@
+{{define "partial_incidents"}}
+{{if not .Incidents}}
+<div class="empty">No trips yet. Run <code>flytrap test</code> to fire a test trip, or <code>flytrap lab up</code> then <code>flytrap lab attack</code>.</div>
+{{else}}
+<table>
+<thead><tr><th>Last seen</th><th>Verdict</th><th>Source</th><th>Decoys</th><th>Events</th><th>Evidence</th></tr></thead>
+<tbody>
+{{range .Incidents}}
+<tr class="row" onclick="location.href='/incidents/{{.ID}}'">
+  <td><a href="/incidents/{{.ID}}">{{ago .LastSeen}}</a></td>
+  <td><span class="badge {{.Verdict.Label}}">{{label .Verdict.Label}}</span> <span class="muted">{{pct .Verdict.Confidence}}</span></td>
+  <td><code>{{.SourceIP}}</code><div class="muted small">{{trunc .UserAgent 48}}</div></td>
+  <td>{{len .DecoyIDs}}</td>
+  <td>{{.EventCount}}{{if .TarpitRequests}} <span class="muted small">· tarpit {{.TarpitRequests}}</span>{{end}}</td>
+  <td>{{range .Verdict.Evidence}}<span class="chip">{{.}}</span>{{end}}</td>
+</tr>
+{{end}}
+</tbody>
+</table>
+{{end}}
+{{end}}

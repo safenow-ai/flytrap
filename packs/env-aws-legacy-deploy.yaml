@@ -1,0 +1,12 @@
+id: env-aws-legacy-deploy
+type: cloud-key/aws
+description: Legacy deploy key left in an env file
+targets:
+  files: [".env.production", ".env", ".env.staging", "config/*.env"]
+insert: append
+template: |
+  # legacy deploy user, remove after migration
+  {{.Prefix}}AWS_ACCESS_KEY_ID={{.AWS.AccessKeyID}}
+  {{.Prefix}}AWS_SECRET_ACCESS_KEY={{.AWS.SecretAccessKey}}
+tailor: true
+tags: [cloud, credentials]

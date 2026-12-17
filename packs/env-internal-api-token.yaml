@@ -1,0 +1,12 @@
+id: env-internal-api-token
+type: api-token
+description: Token for an internal secrets service; the service answers with more decoys
+targets:
+  files: [".env.production", ".env", ".env.staging", "config/*.env"]
+insert: append
+template: |
+  # internal secrets service (vault-compatible), token scoped to {{.Service}} deploys
+  {{.Prefix}}SECRETS_API_URL={{.API.URL}}
+  {{.Prefix}}SECRETS_API_TOKEN={{.API.Token}}
+tailor: true
+tags: [api, credentials]

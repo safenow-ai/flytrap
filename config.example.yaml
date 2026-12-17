@@ -1,0 +1,68 @@
+# Copy to ~/.flytrap/config.yaml (or set FLYTRAP_CONFIG). Every field is optional.
+
+dashboard:
+  listen: 127.0.0.1:7070          # keep on loopback or a private network
+
+trap:
+  listen: 0.0.0.0:7071
+  public_url: https://ops.example.com   # your own domain or IP; planted into every decoy
+  trust_proxy_headers: false            # true only behind a proxy you control
+  record_probes: true
+
+postgres:
+  enabled: true
+  listen: 0.0.0.0:5433
+  public_host: db-reporting.example.com
+  public_port: 5432
+
+tarpit:
+  min_delay: 1s
+  max_delay: 4s
+  max_concurrent: 32
+
+detect:
+  incident_window: 30m
+  internal:                       # your own agents and scanners: trips become "internal agent"
+    cidrs: [10.0.0.0/8]
+    user_agents: [claude-code, github-copilot]
+
+alerts:
+  slack:
+    webhook_url: https://hooks.slack.com/services/...
+    # bot_token: xoxb-...         # with channel: edits one message per incident
+    # channel: C0123456
+  discord:
+    webhook_url: https://discord.com/api/webhooks/...
+  webhook:
+    url: https://siem.example.com/flytrap
+    secret: change-me             # X-Flytrap-Signature: sha256=<HMAC of the body>
+  email:
+    smtp_host: smtp.example.com
+    smtp_port: 587
+    username: flytrap
+    password: ...
+    from: flytrap@example.com
+    to: [security@example.com]
+  json_log: /var/log/flytrap.jsonl  # "-" to disable
+  min_update_interval: 30s
+
+respond:                          # off until a hook is configured
+  labels: [ai_agent, scanner]
+  min_confidence: 0.6
+  max_per_hour: 30
+  script:
+    command: [/usr/local/bin/on-incident.sh]   # incident JSON on stdin
+    timeout: 15s
+  cloudflare:
+    api_token: ...
+    zone_id: ...
+
+aws:
+  ingest_secret: ""               # generated on first run when empty
+
+tailor:                           # optional LLM pass for `flytrap plant --tailor`
+  provider: anthropic             # anthropic | openai | ollama
+  model: ""
+  api_key: ""                     # or ANTHROPIC_API_KEY / OPENAI_API_KEY
+
+retention_days: 90

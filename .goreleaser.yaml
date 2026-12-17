@@ -1,0 +1,63 @@
+# GoReleaser: binaries for Linux/macOS/Windows, GitHub Release, Homebrew cask and a GHCR image.
+# Runs in the public repo when a vX.Y.Z tag is pushed (.github/workflows/release.yml).
+version: 2
+project_name: flytrap
+
+builds:
+  - id: flytrap
+    main: ./cmd/flytrap
+    binary: flytrap
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w
+      - -X github.com/NishantChandla/flytrap/internal/version.Version={{ .Version }}
+      - -X github.com/NishantChandla/flytrap/internal/version.Commit={{ .ShortCommit }}
+      - -X github.com/NishantChandla/flytrap/internal/version.Date={{ .Date }}
+
+archives:
+  - id: default
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files: [LICENSE, README.md]
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  sort: asc
+  filters:
+    exclude: ["^docs:", "^test:", "^chore:"]
+
+dockers_v2:
+  - id: flytrap
+    ids: [flytrap]
+    images: ["ghcr.io/nishantchandla/flytrap"]
+    tags: ["{{ .Version }}", "latest"]
+    dockerfile: deploy/docker/Dockerfile.release
+    platforms: [linux/amd64, linux/arm64]
+    labels:
+      org.opencontainers.image.source: "https://github.com/NishantChandla/flytrap"
+      org.opencontainers.image.version: "{{ .Version }}"
+      org.opencontainers.image.licenses: Apache-2.0
+
+homebrew_casks:
+  - name: flytrap
+    repository:
+      owner: NishantChandla
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+    homepage: https://github.com/NishantChandla/flytrap
+    description: A tripwire for AI hacking agents
+    license: Apache-2.0
+    skip_upload: "{{ if .Env.HOMEBREW_TAP_TOKEN }}false{{ else }}true{{ end }}"
+
+release:
+  github:
+    owner: NishantChandla
+    name: flytrap
