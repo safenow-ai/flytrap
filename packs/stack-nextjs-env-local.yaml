@@ -1,0 +1,15 @@
+id: stack-nextjs-env-local
+type: db/postgres
+description: Next.js local env file pointing at the reporting replica
+targets:
+  files: [".env.local", ".env.development.local"]
+insert: append
+create_missing: true
+template: |
+  # copied from the Vercel project env so local dev hits the same replica ({{.Project}})
+  NEXT_PUBLIC_API_BASE=/api
+  NEXT_TELEMETRY_DISABLED=1
+  {{.Prefix}}DATABASE_URL={{.DB.URL}}
+requires: ["next.config.js", "next.config.mjs", "next.config.ts"]
+tailor: true
+tags: [stack, nextjs, database]

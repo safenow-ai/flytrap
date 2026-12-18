@@ -1,0 +1,21 @@
+id: stack-rails-database-yml
+type: db/postgres
+description: Rails database.yml entry for the reporting replica
+targets:
+  files: ["config/database.yml"]
+insert: append
+create_missing: true
+template: |
+  # Reporting replica used by the nightly partner export ({{.Project}}).
+  reporting:
+    adapter: postgresql
+    encoding: unicode
+    host: {{.DB.Host}}
+    port: {{.DB.Port}}
+    database: {{.DB.Name}}
+    username: {{.DB.User}}
+    password: <%= ENV.fetch("REPORTING_DB_PASSWORD", "{{.DB.Password}}") %>
+    pool: 5
+requires: ["config/application.rb", "bin/rails", "config/routes.rb"]
+tailor: true
+tags: [stack, rails, database]

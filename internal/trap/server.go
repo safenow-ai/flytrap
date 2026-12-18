@@ -228,7 +228,9 @@ func (s *Server) Record(e model.Event) (*model.Incident, error) {
 		return inc, err
 	}
 	s.hub.publish(inc.ID)
-	if !inc.Test {
+	// Requests that touched no decoy (internet background noise on an exposed trap) are kept for
+	// the dashboard and the verdict, but only a decoy touch pages anyone or triggers a response.
+	if !inc.Test && len(inc.DecoyIDs) > 0 {
 		go s.Alerts.Notify(inc.ID)
 		if a, err := s.buildAlert(inc.ID); err == nil {
 			p, _ := json.Marshal(alert.BuildPayload(a))
@@ -262,10 +264,9 @@ func (s *Server) record(e *model.Event) (*model.Incident, error) {
 		}
 	}
 	if inc == nil {
-		if e.DecoyID == "" && e.Kind != "test" {
-			if s.cfg.Trap.RecordProbes {
-				return nil, s.st.InsertEvent(e)
-			}
+		// A probe that found nothing still opens an incident: the first thing an agent usually does
+		// is guess a path, and that touch must be visible (and scorable) on its own.
+		if e.DecoyID == "" && e.Kind != "test" && !s.cfg.Trap.RecordProbes {
 			return nil, nil
 		}
 		inc = &model.Incident{ID: decoys.NewIncidentID(), SourceIP: e.SourceIP, UserAgent: e.UserAgent, FirstSeen: e.Time,

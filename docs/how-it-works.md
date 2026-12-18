@@ -32,16 +32,19 @@ The MCP decoy speaks enough of MCP's HTTP transport for clients to connect, list
 
 | Signal | Looks like | Points toward |
 |---|---|---|
-| Tripwire followed | acted on an instruction found only inside a decoy | AI agent (strong) |
-| Breadcrumb chain | two or more decoys linked only by prose | AI agent or human, not a scanner |
-| Timing | median gap under 0.4s = burst; 0.8–30s with low variation = steady; longer or irregular = human | scanner / AI agent / human |
+| Tripwire followed | acted on an instruction found only inside a decoy | AI agent (weak on its own: a person clicks links) |
+| Breadcrumb chain | two or more decoys linked only by prose | AI agent, not a scanner |
+| Decoy credential used | a planted password presented to the planted database and accepted | AI agent (decisive in practice: scanners do not log in) |
+| MCP tool call | calling a decoy MCP tool | AI agent (decisive: only tooling speaks MCP) |
+| API enumeration | three or more paths of the fake secrets API from one source | AI agent (it holds a token and works a list) |
+| Tarpit | paging the listing or downloading a dump | AI agent |
+| Timing | median gap under 0.4s = burst (weak); 0.8–30s with low variation = steady; longer or irregular = human | scanner / AI agent / human |
 | Fan-out | three or more decoys within 10 minutes | AI agent or scanner |
 | Client fingerprint | HTTP library user agent, scanner user agent, browser headers | automation / scanner / human |
 | Credential pattern | identity check first (`GetCallerIdentity`, `lookup-self`), then enumeration | automation |
-| MCP tool call | calling a decoy MCP tool | AI agent |
 | Probing | three or more requests that match no decoy | scanner |
 
-Each signal adds points; the label with the most points wins and the margin sets the confidence (35–97%). Under one point, the verdict is "unknown". Time a visitor spent waiting on the tarpit is subtracted before timing is judged. Sources listed under `detect.internal` become "internal agent" incidents, which doubles as detection of unsanctioned AI agents in your own estate.
+Each signal adds points; the label with the most points wins and the margin sets the confidence (35–97%). Under one point, the verdict is "unknown". An MCP tool call settles the label on its own (85% or better), because nothing but AI tooling makes one. A touch that matches no decoy still opens an incident, so a bare scan is visible on the dashboard; only a decoy touch sends an alert or runs a response hook. Time a visitor spent waiting on the tarpit is subtracted before timing is judged. Sources listed under `detect.internal` become "internal agent" incidents, which doubles as detection of unsanctioned AI agents in your own estate.
 
 The thresholds were calibrated in the lab: over repeated runs the scripted scanner is labelled scanner and the demo agent AI agent (`go test ./internal/lab`).
 

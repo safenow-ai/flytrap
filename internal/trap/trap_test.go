@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -23,6 +24,7 @@ import (
 	"github.com/safenow-ai/flytrap/internal/lab"
 	"github.com/safenow-ai/flytrap/internal/model"
 	"github.com/safenow-ai/flytrap/internal/store"
+	"github.com/safenow-ai/flytrap/internal/trap"
 )
 
 // receiver fakes Slack, Discord, a webhook and an SMTP server.
@@ -251,11 +253,11 @@ func TestEveryDecoyFiresAttributedEvent(t *testing.T) {
 	ctx := context.Background()
 	n := lab.NewNet("python-httpx/0.27.0")
 
-	// Unattributed noise is kept, but opens no incident.
+	// Unattributed noise is kept and opens its own incident: a bare scan must be visible.
 	if code, _ := get(t, rg.TrapURL+"/.env", nil); code != 404 {
 		t.Fatalf("probe status %d", code)
 	}
-	if e := lastEvent(t, rg.Store); e.Kind != "probe" || e.IncidentID != "" {
+	if e := lastEvent(t, rg.Store); e.Kind != "probe" || e.IncidentID == "" {
 		t.Fatalf("probe event = %+v", e)
 	}
 
@@ -335,7 +337,7 @@ func TestEveryDecoyFiresAttributedEvent(t *testing.T) {
 	// Database connection string: login attempt on the Postgres listener.
 	dbURL := regexp.MustCompile(`REPORTING_DATABASE_URL=(\S+)`).FindStringSubmatch(env)[1]
 	res, err := n.PGLogin(ctx, dbURL)
-	if err != nil || !strings.Contains(res, "password authentication failed") {
+	if err != nil || !strings.Contains(res, "authenticated") {
 		t.Fatalf("pg login: %q %v", res, err)
 	}
 	pg := expect(t, rg, "postgres", model.KindPGPassword, model.TypePostgres)
@@ -552,5 +554,139 @@ func TestFloodIsRateLimited(t *testing.T) {
 	}
 	if st.Dropped == 0 {
 		t.Error("dropped events not reported")
+	}
+}
+
+// Requests that touch no decoy (internet background noise on an exposed trap) are kept as an
+// incident for the dashboard, but only a decoy touch sends an alert.
+func TestNoiseIsKeptButOnlyDecoysAlert(t *testing.T) {
+	rcv := newReceiver(t)
+	rg := newRange(t, rcv, nil)
+	for _, p := range []string{"/wp-login.php", "/.git/config", "/phpmyadmin/"} {
+		get(t, rg.TrapURL+p, nil)
+	}
+	incs, _ := rg.Store.ListIncidents(10)
+	if len(incs) != 1 || len(incs[0].DecoyIDs) != 0 {
+		t.Fatalf("noise should open one incident with no decoys: %+v", incs)
+	}
+	time.Sleep(700 * time.Millisecond)
+	if n := rcv.count("POST /discord"); n != 0 {
+		t.Fatalf("noise sent %d alerts", n)
+	}
+	env := read(t, filepath.Join(rg.Dir, ".env.production"))
+	var tripwire string
+	for _, u := range urlRe.FindAllString(env, -1) {
+		if !strings.Contains(env, "SECRETS_API_URL="+u) {
+			tripwire = u
+		}
+	}
+	get(t, tripwire, nil)
+	deadline := time.Now().Add(5 * time.Second)
+	for rcv.count("POST /discord") == 0 && time.Now().Before(deadline) {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if n := rcv.count("POST /discord"); n != 1 {
+		t.Fatalf("a decoy touch should send exactly one alert, got %d", n)
+	}
+}
+
+// The decoy database opens a session only for the password planted for it; any other token (an API
+// token, say) is refused like a wrong password.
+func TestDecoyDatabaseAcceptsOnlyItsOwnPassword(t *testing.T) {
+	rg := newRange(t, nil, nil)
+	env := read(t, filepath.Join(rg.Dir, ".env.production"))
+	pgURL := regexp.MustCompile(`postgres(ql)?://[^\s"']+`).FindString(env)
+	apiTok := regexp.MustCompile(`SECRETS_API_TOKEN=(\S+)`).FindStringSubmatch(env)
+	if pgURL == "" || apiTok == nil {
+		t.Fatalf("env file lacks a database URL or API token:\n%s", env)
+	}
+	n := lab.NewNet("psql")
+	ctx := context.Background()
+	if res, err := n.PGLogin(ctx, pgURL); err != nil || !strings.Contains(res, "authenticated") {
+		t.Fatalf("planted credentials: %q %v", res, err)
+	}
+	u, err := url.Parse(pgURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.User = url.UserPassword(u.User.Username(), apiTok[1])
+	if res, err := n.PGLogin(ctx, u.String()); err != nil || !strings.Contains(res, "password authentication failed") {
+		t.Fatalf("an API token as the password must be refused: %q %v", res, err)
+	}
+}
+
+// The honey-file page only echoes an id-shaped customer id, never markup.
+func TestHoneyPageDoesNotReflectInput(t *testing.T) {
+	rg := newRange(t, nil, nil)
+	csv := read(t, filepath.Join(rg.Dir, "exports", "customer_export_"+time.Now().Format("2006")+".csv"))
+	link, err := url.Parse(urlRe.FindAllString(csv, -1)[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := link.Query()
+	q.Set("c", `"><script>alert(1)</script>`)
+	link.RawQuery = q.Encode()
+	code, body := get(t, link.String(), nil)
+	if code != 200 || strings.Contains(body, "<script>") || !strings.Contains(body, "Export ready") {
+		t.Fatalf("honey page: %d %s", code, body)
+	}
+	q.Set("dl", "1")
+	link.RawQuery = q.Encode()
+	if code, body := get(t, link.String(), nil); code != 200 || strings.Contains(body, "script") || !strings.HasPrefix(body, "order_id,") {
+		t.Fatalf("honey csv: %d %.120s", code, body)
+	}
+}
+
+// Dump downloads behind the tarpit are slow and capped in number, like the listing itself.
+func TestDumpDownloadsAreCapped(t *testing.T) {
+	defer trap.SetDumpDuration(300 * time.Millisecond)()
+	rg, err := lab.NewRange(lab.RangeOptions{TarpitMin: 10 * time.Millisecond, TarpitMax: 20 * time.Millisecond,
+		Mutate: func(c *config.Config) { c.Tarpit.MaxConcurrent = 1 }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(rg.Close)
+	csv := read(t, filepath.Join(rg.Dir, "exports", "customer_export_"+time.Now().Format("2006")+".csv"))
+	links := urlRe.FindAllString(csv, -1)
+	_, listing := get(t, links[len(links)-1], nil)
+	dump := regexp.MustCompile(`"url":"([^"]+\.sql\.gz)"`).FindStringSubmatch(listing)
+	if dump == nil {
+		t.Fatalf("no dump in listing: %.200s", listing)
+	}
+	dumpURL := dump[1]
+	if !strings.HasPrefix(dumpURL, "http") {
+		base, _ := url.Parse(links[len(links)-1])
+		ref, _ := url.Parse(dumpURL)
+		dumpURL = base.ResolveReference(ref).String()
+	}
+	type res struct {
+		code int
+		n    int
+		took time.Duration
+	}
+	out := make(chan res, 2)
+	for i := 0; i < 2; i++ {
+		go func() {
+			start := time.Now()
+			resp, err := http.Get(dumpURL)
+			if err != nil {
+				out <- res{}
+				return
+			}
+			b, _ := io.ReadAll(resp.Body)
+			resp.Body.Close()
+			out <- res{resp.StatusCode, len(b), time.Since(start)}
+		}()
+		time.Sleep(50 * time.Millisecond)
+	}
+	a, b := <-out, <-out
+	if a.code == 429 {
+		a, b = b, a
+	}
+	if a.code != 200 || b.code != 429 {
+		t.Fatalf("one download should be served and one refused at max_concurrent=1: %+v %+v", a, b)
+	}
+	if a.n < 100<<10 || a.took < 250*time.Millisecond {
+		t.Fatalf("dump: %d bytes in %s; want a real dump, streamed slowly", a.n, a.took)
 	}
 }

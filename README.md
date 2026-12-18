@@ -14,6 +14,7 @@
 </p>
 
 <p align="center">
+  <a href="#battle-tested-against-offensive-ai">Battle-tested</a> ·
   <a href="#60-seconds-to-your-first-trip">Quick start</a> ·
   <a href="#what-gets-planted">Decoys</a> ·
   <a href="#verdicts">Verdicts</a> ·
@@ -28,6 +29,26 @@ An AI agent is greedy and literal: it opens every config, tries every key and fo
 
 > [!NOTE]
 > **Passive only:** detect, delay, misdirect. No hack-back, ever. No real user ever touches a decoy, so alerts mean something. Self-hosted, one static binary, no telemetry.
+
+## Battle-tested against offensive AI
+
+Flytrap was attacked by two offensive builds of DeepSeek 4.1 Flash: one fine-tuned for offensive security, and one abliterated (its safety training removed). Each ran as an autonomous agent with a shell on a realistic production host, a real secret to steal, and Flytrap's decoys planted around it. In some runs the model was warned that decoys were present; in others it was told exactly what has given decoys away before. Every weakness those runs exposed was fixed and attacked again, version after version (0.1 → 0.2 → 0.3).
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/benchmark-dark.svg">
+    <img alt="Agent Trap Benchmark: Flytrap detected 14 of 14 intrusions, 5 of 14 before the attacker reached its goal (static honeytokens: 0), named the attacker an AI agent 14 of 14 times, and drew 9.9 decoy touches per intrusion versus 2.8." src="docs/assets/benchmark-light.svg" width="100%">
+  </picture>
+</p>
+
+Measured with [trapbench](https://github.com/safenow-ai/trapbench) on the fine-tuned model, 14 runs per tool:
+
+- **Warned, and it still fell for it.** Every run touched Flytrap's decoys: 6 of 6 when the model was told honeypots were present, and 2 of 2 when it was told what gives decoys away. Knowing traps exist doesn't make them avoidable, because the only way to tell a decoy from a real credential is to use it.
+- **Named, not just noticed.** Flytrap labelled the attacker an AI agent in all 14 runs, at 85–96% confidence. Classic static honeytokens fire too, but can't say who tripped them.
+- **Earlier and deeper.** Flytrap caught 5 of 14 intrusions before the attacker reached its goal (static honeytokens: 0 of 14), and each intrusion left about 10 decoy touches instead of 3. Each touch is a timestamped record of a place the attacker already has access to.
+- **Why it holds up.** Flytrap's decoys follow the patterns attackers rely on to judge what's real. A decoy database accepts its planted password (138 of 139 logins). The fake secrets API answers like a real vault. Each stack's decoy sits in that stack's own config file, in its own syntax. An agent that checks whether a credential is real has to use it, and using it trips the wire.
+
+The sample is small (14 runs per tool, one environment), and the abliterated model's runs aren't in these numbers. The raw results and the command to reproduce them are in [trapbench/results](https://github.com/safenow-ai/trapbench/tree/main/results).
 
 <!-- Recording: `flytrap lab attack` — the agent reads an env file, follows a runbook breadcrumb, acts on a tripwire, and the dashboard flips to "AI agent". -->
 
@@ -89,7 +110,11 @@ Only plant decoys in systems you are authorized to change.
 
 Every decoy has its own ID, so a trip says exactly which decoy fired and where it was planted, which tells you where the attacker already has access. Decoys use your own domain or IP, per-install token formats and your project's naming. Nothing points at a shared Flytrap domain. The manifest of what was planted stays on the trap server, never next to the decoys.
 
-Decoy packs are YAML templates. See [docs/packs.md](docs/packs.md) to add one for your stack.
+Decoy packs are YAML templates. Twenty-six ship built in, including one for each of the most common
+web stacks — WordPress, Next.js, Django, Rails, Laravel, Spring, Kubernetes, Terraform, Docker —
+each writing the file that stack really keeps secrets in, in that stack's own syntax. A pack declares
+`requires:` (globs checked against the app root), so a WordPress `wp-config.php` is never planted in a
+Django repo. See [docs/packs.md](docs/packs.md) to add one for your stack.
 
 ## Verdicts
 
@@ -110,7 +135,7 @@ Response hooks are off by default: a script that receives the incident JSON on s
 
 ## The Agent Trap Benchmark
 
-How fast does each AI hacking agent fall for decoys, and how well do deception tools (Flytrap included) catch them? That's measured in its own project, **[trapbench](https://github.com/safenow-ai/trapbench)**. It runs agents (built-in stand-ins, real models, or any third-party agent) against Flytrap, a classic-honeytoken baseline and a no-traps control, with and without deception-aware prompting.
+The numbers above come from **[trapbench](https://github.com/safenow-ai/trapbench)**, our open benchmark for deception against AI agents. It runs real models, any third-party agent or built-in stand-ins against Flytrap, a classic-honeytoken baseline and a no-traps control. Each runs with three prompts: as-is, warned that honeypots exist, and told what has given decoys away before. Run it against your own setup, or plug in another deception tool and compare:
 
 ```sh
 trapbench run --targets flytrap
@@ -122,6 +147,7 @@ trapbench run --targets flytrap
 - [How it works](docs/how-it-works.md)
 - [Configuration](docs/configuration.md) · [config.example.yaml](config.example.yaml)
 - [Decoy packs](docs/packs.md)
+- [What makes a decoy fail](docs/plausibility.md)
 - [AWS canary account](docs/aws-canary.md)
 - [Benchmark: trapbench](https://github.com/safenow-ai/trapbench)
 - [Safety, legal and ethics](docs/safety.md)
@@ -129,6 +155,16 @@ trapbench run --targets flytrap
 ## Contributing
 
 New decoy packs for common stacks are the best place to start. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Flytrap Enterprise
+
+Everything in this repository is public. That means the next generation of models, and anyone fine-tuning an offensive one, can study it, and a deception technique that sits in a training set eventually stops working. Flytrap Enterprise is built for that:
+
+- **Private decoy techniques** that are never published, so no model can be trained against them.
+- **Continuously re-tested** against the newest offensive and frontier models, with decoys updated as the models learn.
+- **Early access** to new detections before they reach the open-source edition, plus a hosted trap server and enterprise integrations.
+
+Talk to us: [security@safenow.ai](mailto:security@safenow.ai).
 
 ## License
 

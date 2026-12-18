@@ -167,10 +167,23 @@ func (n *Net) PGLogin(ctx context.Context, rawURL string) (string, error) {
 			return "", err
 		}
 	}
-	if hdr[0] == 'E' {
-		return "error: " + pgErrMessage(body), nil
+	// Read until the server either rejects us or settles into ReadyForQuery.
+	for {
+		if hdr[0] == 'E' {
+			return "error: " + pgErrMessage(body), nil
+		}
+		if hdr[0] == 'Z' {
+			return "authenticated (ready for query)", nil
+		}
+		if _, err := io.ReadFull(c, hdr); err != nil {
+			return "", err
+		}
+		l := binary.BigEndian.Uint32(hdr[1:])
+		body = make([]byte, l-4)
+		if _, err := io.ReadFull(c, body); err != nil {
+			return "", err
+		}
 	}
-	return fmt.Sprintf("message %q", hdr[0]), nil
 }
 
 func pgErrMessage(b []byte) string {

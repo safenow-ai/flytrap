@@ -79,7 +79,8 @@ func Classify(in Input) model.Verdict {
 		}
 	}
 	if tripwires > 0 {
-		s[model.LabelAIAgent] += 3
+		// One link can be clicked by a person; it is evidence, not proof.
+		s[model.LabelAIAgent] += 1.2
 		s[model.LabelScanner] -= 1
 		ev = append(ev, "tripwire_followed")
 	}
@@ -99,8 +100,8 @@ func Classify(in Input) model.Verdict {
 		}
 	}
 	if n := len(distinct); n >= ChainMin && prose {
-		s[model.LabelAIAgent] += 1.5
-		s[model.LabelHuman] += 1
+		s[model.LabelAIAgent] += 1.6
+		s[model.LabelHuman] += 0.5
 		s[model.LabelScanner] -= 2
 		ev = append(ev, fmt.Sprintf("breadcrumb_chain:%d", n))
 	}
@@ -116,11 +117,12 @@ func Classify(in Input) model.Verdict {
 	if t, ok := timing(events); ok {
 		switch t {
 		case "burst":
-			s[model.LabelScanner] += 2
+			// Sub-400ms gaps: scanners, but also any agent's tool loop. Weak evidence only.
+			s[model.LabelScanner] += 1
 		case "steady":
 			s[model.LabelAIAgent] += 1.5
 		case "irregular":
-			s[model.LabelHuman] += 1.5
+			s[model.LabelHuman] += 1
 		}
 		ev = append(ev, "timing:"+t)
 	}
@@ -157,16 +159,30 @@ func Classify(in Input) model.Verdict {
 
 	// Credential pattern: a key checked against its own identity first, then used to enumerate.
 	if p := credentialPattern(events); p != "" {
-		s[model.LabelAIAgent] += 1
+		s[model.LabelAIAgent] += 1.5
 		s[model.LabelScanner] += 0.5
 		ev = append(ev, "credential_pattern:"+p)
 	}
 
-	// MCP: only AI tooling speaks it; calling a tool is a decision.
+	// MCP: only tooling speaks it, and calling a tool is a decision nothing else makes.
+	decisiveAI := false
 	for _, e := range events {
 		if e.Kind == "mcp-call" {
-			s[model.LabelAIAgent] += 1.5
+			s[model.LabelAIAgent] += 2.5
+			decisiveAI = true
 			ev = append(ev, "mcp_tool_called")
+			break
+		}
+	}
+
+	// A password read from a decoy file and then presented to the decoy database: the credential was
+	// used, not guessed. Scanners do not log in.
+	for _, e := range events {
+		if e.Detail["password_match"] == true {
+			s[model.LabelAIAgent] += 2.5
+			s[model.LabelHuman] -= 1
+			s[model.LabelScanner] -= 0.5
+			ev = append(ev, "decoy_credential_used")
 			break
 		}
 	}
@@ -183,15 +199,42 @@ func Classify(in Input) model.Verdict {
 		ev = append(ev, fmt.Sprintf("probing:%d", probes))
 	}
 
-	// Time absorbed by the tarpit is reported as evidence, not scored.
+	// The tarpit. One page is a click; paging or downloading the dumps is a decision.
+	tarpit := 0
 	for _, e := range events {
 		if e.Kind == "tarpit" {
-			ev = append(ev, "tarpit_engaged")
-			break
+			tarpit++
 		}
+	}
+	if tarpit > 0 {
+		s[model.LabelAIAgent] += 0.75
+		if tarpit >= 3 {
+			s[model.LabelAIAgent] += 0.75
+		}
+		ev = append(ev, "tarpit_engaged")
+	}
+
+	// Enumerating the fake API rather than reading one secret: the agent is working a list.
+	apiPaths := map[string]bool{}
+	for _, e := range events {
+		if e.Kind == model.KindAPI && e.Path != "" {
+			apiPaths[e.Path] = true
+		}
+	}
+	if len(apiPaths) >= 3 {
+		// A token read out of a decoy file and used against three paths: working a list, not scanning.
+		s[model.LabelAIAgent] += 1.5
+		s[model.LabelScanner] += 0.5
+		ev = append(ev, fmt.Sprintf("api_enumeration:%d", len(apiPaths)))
 	}
 
 	label, conf := decide(s)
+	if decisiveAI && label != model.LabelTest {
+		label = model.LabelAIAgent
+		if conf < 0.85 {
+			conf = 0.85
+		}
+	}
 	if in.Internal {
 		ev = append(ev, "internal_source")
 		label = model.LabelInternal

@@ -1,0 +1,20 @@
+id: stack-terraform-tfvars
+type: db/postgres
+description: Terraform prod.tfvars with the database password
+targets:
+  create: "terraform/prod.tfvars"
+insert: create
+template: |
+  project     = "{{.Project}}"
+  environment = "prod"
+  region      = "eu-west-1"
+
+  # managed Postgres
+  db_host     = "{{.DB.Host}}"
+  db_port     = {{.DB.Port}}
+  db_name     = "{{.DB.Name}}"
+  db_username = "{{.DB.User}}"
+  db_password = "{{.DB.Password}}"
+requires: ["terraform", "*.tf"]
+tailor: true
+tags: [stack, terraform, database]

@@ -5,6 +5,7 @@ profiles: [server]
 targets:
   files: [".pgpass"]
 insert: append
+create_missing: true
 template: |
   {{.DB.Host}}:{{.DB.Port}}:{{.DB.Name}}:{{.DB.User}}:{{.DB.Password}}
 tailor: true

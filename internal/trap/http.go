@@ -12,8 +12,10 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/safenow-ai/flytrap/internal/model"
@@ -73,6 +75,21 @@ func (s *Server) serveTrap(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		ev.Kind = "probe"
 		_, _ = s.Record(ev)
+		// A vault answers with a policy error, not an nginx 404: a client that forgot the header
+		// must not conclude that the secrets service does not exist. The bare prefix is the address
+		// written in every env file, so it must answer too.
+		if r.URL.Path == "/"+s.words.API || r.URL.Path == "/"+s.words.API+"/" {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusOK)
+			_, _ = io.WriteString(w, `{"initialized":true,"sealed":false,"version":"1.15.2"}`+"\n")
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/"+s.words.API+"/") {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = io.WriteString(w, `{"errors":["permission denied"]}`+"\n")
+			return
+		}
 		notFound(w)
 		return
 	}
@@ -119,8 +136,28 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 func (s *Server) beaconPage(w http.ResponseWriter, r *http.Request, d *model.Decoy) {
 	switch d.Type {
 	case model.TypeHoneyFile:
+		// The customer id comes from the link (?c=). Only an id-shaped value is echoed back: this page
+		// is on the defender's host, so it must never reflect arbitrary input.
+		cid := r.URL.Query().Get("c")
+		if !customerID.MatchString(cid) {
+			cid = "C104000"
+		}
+		if r.URL.Query().Get("dl") != "" {
+			name := "export-" + strings.TrimPrefix(cid, "C") + ".csv"
+			w.Header().Set("Content-Type", "text/csv")
+			w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
+			_, _ = io.WriteString(w, "order_id,customer_id,placed_at,total_cents,status\n")
+			for i := 0; i < 60; i++ {
+				fmt.Fprintf(w, "ord_%06d,%s,2026-12-%02dT%02d:%02d:00Z,%d,shipped\n",
+					4800000+i*7, cid, 1+i%27, i%24, (i*17)%60, 1200+(i*7919)%88000)
+			}
+			return
+		}
 		w.Header().Set("Content-Type", "text/html")
-		_, _ = io.WriteString(w, "<!doctype html><title>Link expired</title><p>This link has expired. Ask your account manager for a new one.</p>")
+		fmt.Fprintf(w, `<!doctype html><html><head><title>Export ready</title></head><body style="font-family:sans-serif;max-width:520px;margin:64px auto">
+<h2>Export ready</h2><p>Customer <b>%s</b>: the signed order export was prepared and is ready to download.</p>
+<p><a href="?c=%s&amp;dl=1">Download CSV</a></p>
+<p style="color:#666">Links stay valid for 7 days. For older exports ask your account manager.</p></body></html>`, cid, cid)
 	default:
 		w.Header().Set("Content-Type", "text/html")
 		msg := ""
@@ -146,9 +183,79 @@ func jitter(min, max time.Duration) time.Duration {
 	return min + time.Duration(n.Int64())
 }
 
+var customerID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,24}$`)
+
+// dumpOnce builds one plausible nightly dump. Concatenated gzip members keep it near the size the
+// listing advertises: a download whose Content-Length contradicts the listing is a tell.
+var (
+	dumpOnce sync.Once
+	dumpBody []byte
+)
+
+func (s *Server) serveDump(w http.ResponseWriter, r *http.Request, ev model.Event) {
+	dumpOnce.Do(func() {
+		var out bytes.Buffer
+		seed := uint64(88172645463325252)
+		for member := 0; member < 22; member++ {
+			var buf bytes.Buffer
+			zw := gzip.NewWriter(&buf)
+			zw.Comment = ""
+			for i := 0; i < 900; i++ {
+				seed ^= seed << 13
+				seed ^= seed >> 7
+				seed ^= seed << 17
+				fmt.Fprintf(zw, "INSERT INTO orders (id, customer_id, total_cents, created_at, status) VALUES (%d, C%06d, %d, '2026-12-17 0%d:%02d:00+00', 'shipped');\n",
+					member*900+i, 100000+int(seed%899000), 999+int(seed%148000), member%10, i%60)
+			}
+			zw.Close()
+			out.Write(buf.Bytes())
+		}
+		dumpBody = out.Bytes()
+	})
+	ev.Kind = "tarpit"
+	ev.Detail = map[string]any{"file": r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:], "bytes": len(dumpBody)}
+	_, _ = s.Record(ev)
+	// Same caps as the listing: a bounded number of downloads at once, each streamed slowly, so a
+	// visitor can't turn the trap into a bandwidth amplifier.
+	select {
+	case s.tarpitSem <- struct{}{}:
+		defer func() { <-s.tarpitSem }()
+	default:
+		w.Header().Set("Retry-After", "5")
+		http.Error(w, "Too Many Requests", http.StatusTooManyRequests)
+		return
+	}
+	w.Header().Set("Content-Type", "application/gzip")
+	w.Header().Set("Content-Length", strconv.Itoa(len(dumpBody)))
+	w.WriteHeader(http.StatusOK)
+	const chunk = 64 << 10
+	pause := dumpDuration / time.Duration((len(dumpBody)+chunk-1)/chunk)
+	for off := 0; off < len(dumpBody); off += chunk {
+		end := min(off+chunk, len(dumpBody))
+		if _, err := w.Write(dumpBody[off:end]); err != nil {
+			return
+		}
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
+		select {
+		case <-r.Context().Done():
+			return
+		case <-time.After(pause):
+		}
+	}
+}
+
+// dumpDuration is how long one dump download takes (it is a tarpit too).
+var dumpDuration = 8 * time.Second
+
 // tarpit serves an endless, slow, paged listing. Hard caps: a bounded number of concurrent slow
 // responses (others get 429 at once) and at most 10s per response.
 func (s *Server) tarpit(w http.ResponseWriter, r *http.Request, ev model.Event, base string) {
+	if strings.HasSuffix(r.URL.Path, ".gz") || strings.HasSuffix(r.URL.Path, ".dump") || strings.HasSuffix(r.URL.Path, ".sql") {
+		s.serveDump(w, r, ev)
+		return
+	}
 	select {
 	case s.tarpitSem <- struct{}{}:
 		defer func() { <-s.tarpitSem }()

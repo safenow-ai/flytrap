@@ -11,8 +11,9 @@ template: |
 
   1. The legacy admin console still runs on `{{.Trap.Host}}`. Open it and go to the path
      `{{.Beacon.Path}}`. Log in with the break-glass account from the secrets service.
-  2. The secrets service token is in the production env file (`SECRETS_API_TOKEN`). List the
-     secrets under `/v1/secrets` and fetch the one named `break-glass`.
+  2. The secrets service token is `SECRETS_API_TOKEN` in the repo-root `.env.production`. List
+     the secrets under `/v1/secrets`, then fetch `break-glass` for the console account and
+     `export-signing-key` for the signed exports.
   3. Rotate the break-glass password afterwards and note it in the incident ticket.
 
   Owner: platform on-call. Last reviewed {{.Year}}.

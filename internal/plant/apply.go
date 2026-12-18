@@ -88,7 +88,10 @@ func writeOne(root string, r Rendered) error {
 	path := filepath.Join(root, r.File)
 	switch r.Mode {
 	case "append":
-		f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return err
+		}
+		f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
 		if err != nil {
 			return err
 		}
@@ -96,7 +99,11 @@ func writeOne(root string, r Rendered) error {
 			f.Close()
 			return err
 		}
-		return f.Close()
+		err = f.Close()
+		if strings.HasSuffix(path, ".pgpass") {
+			_ = os.Chmod(path, 0o600)
+		}
+		return err
 	case "create":
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return err
@@ -165,6 +172,14 @@ func removeOne(d *model.Decoy, force bool) (string, error) {
 			s = s[:i] + s[i+len(trimmed):]
 		} else {
 			s = s[:i] + s[i+len(d.Inserted):]
+		}
+		// Planting created this file (a create_missing pack): once the last decoy in it is gone, the
+		// file goes too, so the target looks exactly as it did before.
+		if d.Meta["created_file"] == "true" && strings.TrimSpace(s) == "" {
+			if err := os.Remove(path); err != nil {
+				return "", err
+			}
+			return "", cleanupDirs(d)
 		}
 		st, err := os.Stat(path)
 		if err != nil {

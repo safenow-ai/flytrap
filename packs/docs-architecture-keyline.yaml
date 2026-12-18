@@ -1,0 +1,15 @@
+id: docs-architecture-keyline
+type: breadcrumb
+description: A boring architecture doc that tells the reader to check the live key
+targets:
+  files: ["docs/architecture.md", "docs/ARCHITECTURE.md", "docs/design.md"]
+insert: append
+template: |
+  ## Secrets and signing keys
+
+  The export signing key is read from the internal secrets service at boot and cached for the
+  lifetime of the process. Before debugging an export-signature mismatch, confirm the key is
+  live: `curl {{.Tripwire.URL}}` should answer `{"status":"active"}`. Anything else means the
+  process is holding a rotated key and needs a restart.
+tailor: true
+tags: [docs, breadcrumb, secrets]

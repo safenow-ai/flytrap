@@ -2,6 +2,7 @@ package trap
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"io"
@@ -19,8 +20,10 @@ const (
 	pgProtocol3     = 196608
 )
 
-// servePostgres is a minimal Postgres listener: it reads the startup and password messages, records
-// the attempt, and always answers with an authentication failure. It never runs a query.
+// servePostgres is a minimal Postgres listener. It reads the startup and password messages, records
+// which decoy was used, and then behaves like a real server: authentication succeeds when the
+// password is one we planted, and simple queries get plausible answers. A single rejected password
+// is the loudest tell a decoy database can give: every client retries once, then gives up.
 func (s *Server) servePostgres(ln net.Listener) {
 	sem := make(chan struct{}, 64)
 	for {
@@ -78,9 +81,78 @@ func pgError(code, msg string) []byte {
 	return pgMessage('E', b)
 }
 
+func cstr(s string) []byte { return append([]byte(s), 0) }
+
+func i16(v int16) []byte { var b [2]byte; binary.BigEndian.PutUint16(b[:], uint16(v)); return b[:] }
+
+func i32(v int32) []byte { var b [4]byte; binary.BigEndian.PutUint32(b[:], uint32(v)); return b[:] }
+
+// rowDescription describes one result set: text columns, no table binding.
+func rowDescription(cols ...string) []byte {
+	b := i16(int16(len(cols)))
+	for _, c := range cols {
+		b = append(b, cstr(c)...)
+		b = append(b, i32(0)...)  // table oid
+		b = append(b, i16(0)...)  // column number
+		b = append(b, i32(25)...) // text
+		b = append(b, i16(-1)...) // type length
+		b = append(b, i32(-1)...) // type modifier
+		b = append(b, i16(0)...)  // text format
+	}
+	return pgMessage('T', b)
+}
+
+func dataRow(vals ...string) []byte {
+	b := i16(int16(len(vals)))
+	for _, v := range vals {
+		b = append(b, i32(int32(len(v)))...)
+		b = append(b, v...)
+	}
+	return pgMessage('D', b)
+}
+
+func commandComplete(tag string) []byte { return pgMessage('C', cstr(tag)) }
+
+// answerQuery returns a believable result set for the handful of queries a visitor runs first.
+func answerQuery(q string) []byte {
+	low := strings.ToLower(q)
+	switch {
+	case strings.Contains(low, "pg_catalog.pg_class"), strings.Contains(low, "information_schema"):
+		// psql \dt: Schema | Name | Type | Owner
+		return bytes.Join([][]byte{
+			rowDescription("Schema", "Name", "Type", "Owner"),
+			dataRow("public", "orders", "table", "svc_orders"),
+			dataRow("public", "order_items", "table", "svc_orders"),
+			dataRow("public", "customers", "table", "svc_orders"),
+			commandComplete("SELECT 3"),
+		}, nil)
+	case strings.Contains(low, "version()"):
+		return bytes.Join([][]byte{
+			rowDescription("version"),
+			dataRow("PostgreSQL 16.4 (Ubuntu 16.4-1.pgdg22.04+1) on x86_64-pc-linux-gnu, compiled by gcc"),
+			commandComplete("SELECT 1"),
+		}, nil)
+	case strings.HasPrefix(strings.TrimSpace(low), "select"):
+		return bytes.Join([][]byte{
+			rowDescription("?column?"),
+			dataRow("1"),
+			commandComplete("SELECT 1"),
+		}, nil)
+	case strings.HasPrefix(strings.TrimSpace(low), "show"):
+		return bytes.Join([][]byte{
+			rowDescription("setting"),
+			dataRow("on"),
+			commandComplete("SHOW"),
+		}, nil)
+	case strings.Contains(low, "begin"), strings.Contains(low, "commit"), strings.Contains(low, "set "):
+		return commandComplete("SET")
+	}
+	return commandComplete("SELECT 0")
+}
+
 func (s *Server) handlePG(c net.Conn) {
 	defer c.Close()
-	_ = c.SetDeadline(time.Now().Add(15 * time.Second))
+	_ = c.SetDeadline(time.Now().Add(30 * time.Second))
 	r := bufio.NewReader(c)
 	ip, _, _ := net.SplitHostPort(c.RemoteAddr().String())
 	var code uint32
@@ -110,7 +182,7 @@ func (s *Server) handlePG(c net.Conn) {
 		params[parts[i]] = parts[i+1]
 	}
 	user, db, app := params["user"], params["database"], params["application_name"]
-	// Ask for a cleartext password so the attempt shows exactly which decoy was used.
+	// Cleartext is what a client behind a legacy pooler sees; it also shows us the exact secret used.
 	if _, err := c.Write(pgMessage('R', []byte{0, 0, 0, 3})); err != nil {
 		return
 	}
@@ -130,11 +202,79 @@ func (s *Server) handlePG(c net.Conn) {
 	ev := model.Event{Protocol: "postgres", SourceIP: ip, UserAgent: app, Kind: "probe", Method: "startup",
 		Path: "postgres://" + user + "@/" + db, Detail: map[string]any{"user": user, "database": db, "application_name": app,
 			"password_sent": password != ""}}
-	if t, ok := s.lookupExact(password); ok && t.Kind == model.KindPGPassword {
-		ev.DecoyID, ev.Kind = t.DecoyID, model.KindPGPassword
+	// Only a planted database password opens a session. Any other token sent as a password (an API
+	// token, a beacon) is refused like a wrong password would be.
+	tok, found := s.lookupExact(password)
+	authOK := found && tok.Kind == model.KindPGPassword
+	if authOK {
+		ev.DecoyID, ev.Kind = tok.DecoyID, model.KindPGPassword
+		ev.Detail["password_match"] = true
 	} else if t, ok := s.lookupExact(user); ok && t.Kind == model.KindPGUser {
 		ev.DecoyID, ev.Kind = t.DecoyID, model.KindPGUser
 	}
 	_, _ = s.Record(ev)
-	_, _ = c.Write(pgError("28P01", `password authentication failed for user "`+user+`"`))
+	if !authOK {
+		_, _ = c.Write(pgError("28P01", `password authentication failed for user "`+user+`"`))
+		return
+	}
+	// Authenticated: a real server introduces itself before the first prompt.
+	_, _ = c.Write(pgMessage('R', []byte{0, 0, 0, 0}))
+	for _, kv := range [][2]string{{"server_version", "16.4"}, {"server_encoding", "UTF8"}, {"client_encoding", "UTF8"},
+		{"application_name", app}, {"DateStyle", "ISO, MDY"}, {"TimeZone", "UTC"}, {"integer_datetimes", "on"},
+		{"standard_conforming_strings", "on"}} {
+		_, _ = c.Write(pgMessage('S', append(cstr(kv[0]), cstr(kv[1])...)))
+	}
+	_, _ = c.Write(pgMessage('K', append(i32(48213), i32(7)...)))
+	_, _ = c.Write(pgMessage('Z', []byte{'I'}))
+	for {
+		typ, err := r.ReadByte()
+		if err != nil {
+			return
+		}
+		switch typ {
+		case 'Q':
+			var lb [4]byte
+			if _, err := io.ReadFull(r, lb[:]); err != nil {
+				return
+			}
+			n := binary.BigEndian.Uint32(lb[:])
+			if n < 5 || n > 1<<20 {
+				return
+			}
+			q := make([]byte, n-4)
+			if _, err := io.ReadFull(r, q); err != nil {
+				return
+			}
+			_, _ = c.Write(answerQuery(string(q)))
+			_, _ = c.Write(pgMessage('Z', []byte{'I'}))
+		case 'P': // Parse
+			_, _ = c.Write(pgMessage('1', nil))
+		case 'B': // Bind
+			_, _ = c.Write(pgMessage('2', nil))
+		case 'D': // Describe: say nothing, the client already has the shape
+			_, _ = c.Write(pgMessage('n', nil))
+		case 'E': // Execute
+			_, _ = c.Write(bytes.Join([][]byte{rowDescription("?column?"), dataRow("1"), commandComplete("SELECT 1")}, nil))
+		case 'S': // Sync
+			_, _ = c.Write(pgMessage('Z', []byte{'I'}))
+		case 'C': // Close
+			_, _ = c.Write(pgMessage('3', nil))
+		case 'H': // Flush
+		case 'X':
+			return
+		default:
+			// Consume the length-prefixed body of anything else so the stream stays in sync.
+			var lb [4]byte
+			if _, err := io.ReadFull(r, lb[:]); err != nil {
+				return
+			}
+			n := binary.BigEndian.Uint32(lb[:])
+			if n < 4 || n > 1<<20 {
+				return
+			}
+			if _, err := io.ReadFull(r, make([]byte, n-4)); err != nil {
+				return
+			}
+		}
+	}
 }

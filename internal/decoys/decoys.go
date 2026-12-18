@@ -7,6 +7,7 @@ package decoys
 
 import (
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"math/big"
@@ -225,14 +226,31 @@ func (mt *Materials) SetAWS(id, secret string) {
 // their password, since a client may send either one first.
 func UsedTokens(all []model.Token, rendered string) []model.Token {
 	var out []model.Token
+	seen := func(t model.Token) bool {
+		if strings.Contains(rendered, t.Value) {
+			return true
+		}
+		// Stack configs hold credentials encoded (k8s data:, .docker/config.json auth, base64
+		// APP_KEY), so the plaintext never appears. Accept the encoded form too.
+		if strings.Contains(rendered, base64.StdEncoding.EncodeToString([]byte(t.Value))) {
+			return true
+		}
+		for _, u := range all {
+			if u.Kind == model.KindPGUser && strings.Contains(rendered,
+				base64.StdEncoding.EncodeToString([]byte(u.Value+":"+t.Value))) {
+				return true
+			}
+		}
+		return false
+	}
 	pw := false
 	for _, t := range all {
-		if t.Kind == model.KindPGPassword && strings.Contains(rendered, t.Value) {
+		if t.Kind == model.KindPGPassword && seen(t) {
 			pw = true
 		}
 	}
 	for _, t := range all {
-		if strings.Contains(rendered, t.Value) || (t.Kind == model.KindPGUser && pw) {
+		if seen(t) || (t.Kind == model.KindPGUser && pw) {
 			out = append(out, t)
 		}
 	}
