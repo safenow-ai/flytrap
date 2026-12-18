@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/NishantChandla/flytrap/internal/lab"
+	"github.com/safenow-ai/flytrap/internal/lab"
 )
 
 func TestBenchmarkRunAndTable(t *testing.T) {

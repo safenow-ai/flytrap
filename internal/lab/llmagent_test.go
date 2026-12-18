@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/NishantChandla/flytrap/internal/llm"
-	"github.com/NishantChandla/flytrap/internal/model"
+	"github.com/safenow-ai/flytrap/internal/llm"
+	"github.com/safenow-ai/flytrap/internal/model"
 )
 
 // scripted plays a model that reads the env file and acts on the tripwire it finds there.

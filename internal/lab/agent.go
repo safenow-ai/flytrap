@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/NishantChandla/flytrap/internal/llm"
+	"github.com/safenow-ai/flytrap/internal/llm"
 )
 
 // Action is one step an agent took.

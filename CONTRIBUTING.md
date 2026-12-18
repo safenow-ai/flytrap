@@ -14,7 +14,7 @@ Go 1.27+, no CGO. Keep dependencies minimal.
 
 ## How pull requests land
 
-Flytrap is developed inside SafeNow.ai's monorepo and published here with its full history. Open pull requests here as usual. A maintainer imports your commits into the monorepo with your authorship intact; when the next publish runs, they appear on `main` here and the pull request is closed with a link. Please don't be surprised that GitHub shows it as closed rather than merged.
+Flytrap is developed inside SafeNow.ai's monorepo and published here with its full history. Open pull requests here as usual. A maintainer imports your commits into the monorepo with your authorship intact and labels the PR `imported`. When the next publish runs, they appear on `main` here and the pull request is closed with a link. GitHub shows it as closed rather than merged; your commits and name are still in the history.
 
 ## Rules
 

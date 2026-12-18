@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/NishantChandla/flytrap/internal/model"
+	"github.com/safenow-ai/flytrap/internal/model"
 )
 
 // Alert is what every channel renders.

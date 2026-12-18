@@ -16,8 +16,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/NishantChandla/flytrap/internal/model"
-	"github.com/NishantChandla/flytrap/internal/token"
+	"github.com/safenow-ai/flytrap/internal/model"
+	"github.com/safenow-ai/flytrap/internal/token"
 )
 
 // Headers kept with each event: enough for the client fingerprint, nothing more.

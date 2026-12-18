@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/NishantChandla/flytrap/internal/decoys"
-	"github.com/NishantChandla/flytrap/internal/model"
+	"github.com/safenow-ai/flytrap/internal/decoys"
+	"github.com/safenow-ai/flytrap/internal/model"
 )
 
 // Result summarises a plant run.

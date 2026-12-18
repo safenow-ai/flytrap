@@ -1,4 +1,4 @@
-module github.com/NishantChandla/flytrap
+module github.com/safenow-ai/flytrap
 
 go 1.27.0
 

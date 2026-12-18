@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/NishantChandla/flytrap/internal/model"
+	"github.com/safenow-ai/flytrap/internal/model"
 )
 
 func inc(id, ip, label string, conf float64) *model.Incident {

@@ -14,11 +14,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/NishantChandla/flytrap/internal/decoys"
-	"github.com/NishantChandla/flytrap/internal/model"
-	"github.com/NishantChandla/flytrap/internal/store"
-	"github.com/NishantChandla/flytrap/internal/token"
-	"github.com/NishantChandla/flytrap/internal/version"
+	"github.com/safenow-ai/flytrap/internal/decoys"
+	"github.com/safenow-ai/flytrap/internal/model"
+	"github.com/safenow-ai/flytrap/internal/store"
+	"github.com/safenow-ai/flytrap/internal/token"
+	"github.com/safenow-ai/flytrap/internal/version"
 )
 
 func (s *Server) adminHandler() http.Handler {

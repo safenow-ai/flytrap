@@ -1,0 +1,49 @@
+name: Bug report
+description: Something in Flytrap doesn't work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Please don't paste real secrets, real decoy tokens from a production install, or source IPs you aren't allowed to share.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `flytrap version`
+      placeholder: flytrap 0.1.0 (abc1234)
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How do you run it?
+      options: [Binary (install.sh / release), Homebrew, Docker, go install / from source]
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [Planting / removal, Trap server, Verdicts / classifier, Alerts, Response hooks, Dashboard, AWS canary / Terraform, Lab / demo agent, Benchmark, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. flytrap up
+        2. flytrap plant ./repo --apply
+        3. ...
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or output
+      render: text

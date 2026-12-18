@@ -11,11 +11,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/NishantChandla/flytrap/internal/config"
-	"github.com/NishantChandla/flytrap/internal/decoys"
-	"github.com/NishantChandla/flytrap/internal/model"
-	"github.com/NishantChandla/flytrap/internal/store"
-	"github.com/NishantChandla/flytrap/internal/trap"
+	"github.com/safenow-ai/flytrap/internal/config"
+	"github.com/safenow-ai/flytrap/internal/decoys"
+	"github.com/safenow-ai/flytrap/internal/model"
+	"github.com/safenow-ai/flytrap/internal/store"
+	"github.com/safenow-ai/flytrap/internal/trap"
 )
 
 // Client is an admin API client.

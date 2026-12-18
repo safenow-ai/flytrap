@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/NishantChandla/flytrap/internal/model"
+	"github.com/safenow-ai/flytrap/internal/model"
 )
 
 func TestMintIsUniqueAndNative(t *testing.T) {

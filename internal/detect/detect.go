@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/NishantChandla/flytrap/internal/model"
+	"github.com/safenow-ai/flytrap/internal/model"
 )
 
 // Thresholds for the timing signal (calibrated against the lab: model inference leaves steady gaps of

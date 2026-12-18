@@ -18,7 +18,7 @@ step() { echo; echo "== $*"; }
 
 START=$(date +%s)
 step "build"
-go build -ldflags "-X github.com/NishantChandla/flytrap/internal/version.Version=e2e" -o "$WORK/flytrap" ./cmd/flytrap
+go build -ldflags "-X github.com/safenow-ai/flytrap/internal/version.Version=e2e" -o "$WORK/flytrap" ./cmd/flytrap
 FT="$WORK/flytrap"
 "$FT" version | grep -q "flytrap e2e" || fail "version"
 

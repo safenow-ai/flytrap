@@ -13,9 +13,9 @@ builds:
     flags: [-trimpath]
     ldflags:
       - -s -w
-      - -X github.com/NishantChandla/flytrap/internal/version.Version={{ .Version }}
-      - -X github.com/NishantChandla/flytrap/internal/version.Commit={{ .ShortCommit }}
-      - -X github.com/NishantChandla/flytrap/internal/version.Date={{ .Date }}
+      - -X github.com/safenow-ai/flytrap/internal/version.Version={{ .Version }}
+      - -X github.com/safenow-ai/flytrap/internal/version.Commit={{ .ShortCommit }}
+      - -X github.com/safenow-ai/flytrap/internal/version.Date={{ .Date }}
 
 archives:
   - id: default
@@ -37,27 +37,47 @@ changelog:
 dockers_v2:
   - id: flytrap
     ids: [flytrap]
-    images: ["ghcr.io/nishantchandla/flytrap"]
+    images: ["ghcr.io/safenow-ai/flytrap"]
     tags: ["{{ .Version }}", "latest"]
     dockerfile: deploy/docker/Dockerfile.release
     platforms: [linux/amd64, linux/arm64]
     labels:
-      org.opencontainers.image.source: "https://github.com/NishantChandla/flytrap"
+      org.opencontainers.image.source: "https://github.com/safenow-ai/flytrap"
       org.opencontainers.image.version: "{{ .Version }}"
       org.opencontainers.image.licenses: Apache-2.0
 
 homebrew_casks:
   - name: flytrap
     repository:
-      owner: NishantChandla
+      owner: safenow-ai
       name: homebrew-tap
-      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
-    homepage: https://github.com/NishantChandla/flytrap
+      branch: main
+      # A deploy key with write access to safenow-ai/homebrew-tap (secret HOMEBREW_TAP_DEPLOY_KEY).
+      git:
+        url: git@github.com:safenow-ai/homebrew-tap.git
+        private_key: "{{ .Env.HOMEBREW_TAP_DEPLOY_KEY }}"
+    commit_author:
+      name: flytrap-release
+      email: oss@safenow.ai
+    commit_msg_template: "flytrap {{ .Tag }}"
+    homepage: https://github.com/safenow-ai/flytrap
     description: A tripwire for AI hacking agents
     license: Apache-2.0
-    skip_upload: "{{ if .Env.HOMEBREW_TAP_TOKEN }}false{{ else }}true{{ end }}"
+    caveats: |
+      Start the trap server and dashboard:  flytrap up
+      Then send a test alert:               flytrap test
+    # The binaries are not notarized by Apple; without this macOS refuses to run them.
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/flytrap"]
+          end
+    skip_upload: "{{ if .Env.HOMEBREW_TAP_DEPLOY_KEY }}auto{{ else }}true{{ end }}"
 
 release:
   github:
-    owner: NishantChandla
+    owner: safenow-ai
     name: flytrap
+  header: |
+    Install: `curl -fsSL https://raw.githubusercontent.com/safenow-ai/flytrap/main/install.sh | sh`, `brew install --cask safenow-ai/tap/flytrap`, or `docker pull ghcr.io/safenow-ai/flytrap:{{ .Version }}`.

@@ -1,0 +1,39 @@
+name: Decoy pack request
+description: Propose decoys for a stack Flytrap doesn't cover yet (Rails, Django, Next.js, Terraform, Kubernetes…).
+labels: [decoy-pack]
+body:
+  - type: input
+    id: stack
+    attributes:
+      label: Stack
+      placeholder: Django
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: Where would the decoys go?
+      description: Files and the way that stack names things, so the decoy looks native.
+      placeholder: |
+        settings/production.py: DATABASES["default"], AWS_STORAGE_BUCKET_NAME
+        .env: DJANGO_SECRET_KEY, SENTRY_DSN
+    validations:
+      required: true
+  - type: dropdown
+    id: types
+    attributes:
+      label: Decoy types
+      multiple: true
+      options: [cloud-key/aws, db/postgres, api-token, breadcrumb, tripwire, mcp, honey-file]
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Pack rules
+      description: See docs/packs.md
+      options:
+        - label: The decoy is powerless and uses synthetic data only
+          required: true
+        - label: No shared domains, token formats or the word "flytrap" in what gets planted
+          required: true
+        - label: Any tripwire only asks for a request or a stop, never for code to run
+          required: true

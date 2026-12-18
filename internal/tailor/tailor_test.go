@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/NishantChandla/flytrap/internal/llm"
+	"github.com/safenow-ai/flytrap/internal/llm"
 )
 
 type fakeLLM struct {

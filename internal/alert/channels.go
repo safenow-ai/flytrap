@@ -19,8 +19,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/NishantChandla/flytrap/internal/config"
-	"github.com/NishantChandla/flytrap/internal/model"
+	"github.com/safenow-ai/flytrap/internal/config"
+	"github.com/safenow-ai/flytrap/internal/model"
 )
 
 var httpClient = &http.Client{Timeout: 10 * time.Second}

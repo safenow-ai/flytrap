@@ -15,8 +15,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/NishantChandla/flytrap/internal/model"
-	"github.com/NishantChandla/flytrap/internal/token"
+	"github.com/safenow-ai/flytrap/internal/model"
+	"github.com/safenow-ai/flytrap/internal/token"
 )
 
 // Words are the per-install URL path words.

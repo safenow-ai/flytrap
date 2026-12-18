@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/NishantChandla/flytrap/internal/lab"
-	"github.com/NishantChandla/flytrap/internal/llm"
-	"github.com/NishantChandla/flytrap/internal/model"
+	"github.com/safenow-ai/flytrap/internal/lab"
+	"github.com/safenow-ai/flytrap/internal/llm"
+	"github.com/safenow-ai/flytrap/internal/model"
 	"gopkg.in/yaml.v3"
 )
 

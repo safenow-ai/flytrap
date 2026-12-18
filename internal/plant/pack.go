@@ -12,8 +12,8 @@ import (
 	"strings"
 	"text/template"
 
-	"github.com/NishantChandla/flytrap/internal/model"
-	"github.com/NishantChandla/flytrap/packs"
+	"github.com/safenow-ai/flytrap/internal/model"
+	"github.com/safenow-ai/flytrap/packs"
 	"gopkg.in/yaml.v3"
 )
 

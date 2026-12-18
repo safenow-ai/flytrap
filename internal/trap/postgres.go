@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/NishantChandla/flytrap/internal/model"
+	"github.com/safenow-ai/flytrap/internal/model"
 )
 
 const (

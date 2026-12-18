@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/NishantChandla/flytrap/internal/decoys"
-	"github.com/NishantChandla/flytrap/internal/model"
-	"github.com/NishantChandla/flytrap/internal/tailor"
+	"github.com/safenow-ai/flytrap/internal/decoys"
+	"github.com/safenow-ai/flytrap/internal/model"
+	"github.com/safenow-ai/flytrap/internal/tailor"
 )
 
 // Server is the part of the trap server's admin API the planting engine needs. The manifest is kept

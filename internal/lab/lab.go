@@ -12,8 +12,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/NishantChandla/flytrap/internal/plant"
-	"github.com/NishantChandla/flytrap/internal/tailor"
+	"github.com/safenow-ai/flytrap/internal/plant"
+	"github.com/safenow-ai/flytrap/internal/tailor"
 )
 
 // AllowedHosts is the hard-coded allowlist for the demo agent and scanner: loopback plus the service

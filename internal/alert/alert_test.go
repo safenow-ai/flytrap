@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/NishantChandla/flytrap/internal/model"
+	"github.com/safenow-ai/flytrap/internal/model"
 )
 
 func incident(label string, events int) *model.Incident {

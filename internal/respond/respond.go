@@ -17,8 +17,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/NishantChandla/flytrap/internal/config"
-	"github.com/NishantChandla/flytrap/internal/model"
+	"github.com/safenow-ai/flytrap/internal/config"
+	"github.com/safenow-ai/flytrap/internal/model"
 )
 
 // Hook acts on one incident.

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="360" viewBox="0 0 1280 360" role="img" aria-label="Flytrap: AI hackers read every file. Make them snitch.">
+  <title>Flytrap</title>
+  <defs><linearGradient id="lobe" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#1f7a34"/><stop offset="1" stop-color="#56d364"/></linearGradient></defs>
+  <rect x="0.5" y="0.5" width="1279" height="359" rx="20" fill="#0d1117" stroke="#30363d"/>
+  <g transform="translate(240 172)">
+    <path d="M -100.8 11.2 C -134.4 61.6, -112.0 95.2, -72.8 114.2" fill="none" stroke="#2ea043" stroke-width="10.1" stroke-linecap="round"/>
+    <g transform="translate(-106.4 0) rotate(-24)"><g>
+      <g stroke="#7ee787" stroke-width="3.9" stroke-linecap="round"><line x1="76.2" y1="0" x2="80.9" y2="13.4"/><line x1="96.0" y1="0" x2="101.6" y2="16.0"/><line x1="115.8" y1="0" x2="122.3" y2="18.6"/><line x1="135.7" y1="0" x2="143.1" y2="21.1"/><line x1="155.5" y1="0" x2="163.8" y2="23.7"/><line x1="175.4" y1="0" x2="184.5" y2="26.2"/><line x1="195.2" y1="0" x2="205.3" y2="28.8"/><line x1="215.0" y1="0" x2="226.0" y2="31.4"/></g>
+      <path d="M 0 0 C 40.3 -117.6, 179.2 -114.2, 224.0 0 Z" fill="url(#lobe)"/>
+      <path d="M 13.4 0 C 56.0 -47.0, 174.7 -44.8, 217.3 0 Z" fill="#da3633"/>
+    </g></g>
+    <g transform="translate(-106.4 0) rotate(24)"><g transform="scale(1 -1)">
+      <g stroke="#7ee787" stroke-width="3.9" stroke-linecap="round"><line x1="76.2" y1="0" x2="80.9" y2="13.4"/><line x1="96.0" y1="0" x2="101.6" y2="16.0"/><line x1="115.8" y1="0" x2="122.3" y2="18.6"/><line x1="135.7" y1="0" x2="143.1" y2="21.1"/><line x1="155.5" y1="0" x2="163.8" y2="23.7"/><line x1="175.4" y1="0" x2="184.5" y2="26.2"/><line x1="195.2" y1="0" x2="205.3" y2="28.8"/><line x1="215.0" y1="0" x2="226.0" y2="31.4"/></g>
+      <path d="M 0 0 C 40.3 -117.6, 179.2 -114.2, 224.0 0 Z" fill="url(#lobe)"/>
+      <path d="M 13.4 0 C 56.0 -47.0, 174.7 -44.8, 217.3 0 Z" fill="#da3633"/>
+    </g></g>
+    <g transform="translate(39.2 0)">
+      <line x1="0" y1="-14.6" x2="0" y2="-26.9" stroke="#ffa657" stroke-width="4.5" stroke-linecap="round"/>
+      <circle cx="0" cy="-30.2" r="5.6" fill="#ffa657"/>
+      <rect x="-21.3" y="-15.7" width="42.6" height="31.4" rx="9.0" fill="#ffa657"/>
+      <circle cx="-9.0" cy="0" r="5.0" fill="#0d1117"/>
+      <circle cx="9.0" cy="0" r="5.0" fill="#0d1117"/>
+    </g>
+  </g>
+  <text x="430" y="166" font-family="Inter, ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="104" font-weight="800" letter-spacing="-3" fill="#f0f6fc">flytrap</text>
+  <text x="436" y="218" font-family="Inter, ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="31" font-weight="500" fill="#8b949e">AI hackers read every file. <tspan fill="#7ee787" font-weight="700">Make them snitch.</tspan></text>
+  <g font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="16" fill="#8b949e"><rect x="436" y="250" width="251" height="40" rx="20" fill="#161b22" stroke="#30363d"/><text x="451" y="276" textLength="221" lengthAdjust="spacingAndGlyphs">$ flytrap plant --apply</text><rect x="701" y="250" width="251" height="40" rx="20" fill="#161b22" stroke="#30363d"/><text x="716" y="276" textLength="221" lengthAdjust="spacingAndGlyphs"><tspan fill="#da3633">●</tspan> AI agent caught · 95%</text><rect x="966" y="250" width="232" height="40" rx="20" fill="#161b22" stroke="#30363d"/><text x="981" y="276" textLength="202" lengthAdjust="spacingAndGlyphs">passive · self-hosted</text></g>
+</svg>

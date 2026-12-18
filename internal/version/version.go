@@ -3,7 +3,7 @@ package version
 
 import "fmt"
 
-// Set with -ldflags "-X github.com/NishantChandla/flytrap/internal/version.Version=..." by GoReleaser.
+// Set with -ldflags "-X github.com/safenow-ai/flytrap/internal/version.Version=..." by GoReleaser.
 var (
 	Version = "dev"
 	Commit  = "none"

@@ -19,10 +19,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/NishantChandla/flytrap/internal/config"
-	"github.com/NishantChandla/flytrap/internal/lab"
-	"github.com/NishantChandla/flytrap/internal/model"
-	"github.com/NishantChandla/flytrap/internal/store"
+	"github.com/safenow-ai/flytrap/internal/config"
+	"github.com/safenow-ai/flytrap/internal/lab"
+	"github.com/safenow-ai/flytrap/internal/model"
+	"github.com/safenow-ai/flytrap/internal/store"
 )
 
 // receiver fakes Slack, Discord, a webhook and an SMTP server.

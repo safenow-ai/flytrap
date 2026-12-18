@@ -18,14 +18,14 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/NishantChandla/flytrap/internal/alert"
-	"github.com/NishantChandla/flytrap/internal/config"
-	"github.com/NishantChandla/flytrap/internal/decoys"
-	"github.com/NishantChandla/flytrap/internal/detect"
-	"github.com/NishantChandla/flytrap/internal/model"
-	"github.com/NishantChandla/flytrap/internal/respond"
-	"github.com/NishantChandla/flytrap/internal/store"
-	"github.com/NishantChandla/flytrap/internal/token"
+	"github.com/safenow-ai/flytrap/internal/alert"
+	"github.com/safenow-ai/flytrap/internal/config"
+	"github.com/safenow-ai/flytrap/internal/decoys"
+	"github.com/safenow-ai/flytrap/internal/detect"
+	"github.com/safenow-ai/flytrap/internal/model"
+	"github.com/safenow-ai/flytrap/internal/respond"
+	"github.com/safenow-ai/flytrap/internal/store"
+	"github.com/safenow-ai/flytrap/internal/token"
 )
 
 // Server is one trap server.

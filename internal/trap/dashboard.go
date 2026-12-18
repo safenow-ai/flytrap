@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/NishantChandla/flytrap/internal/model"
-	"github.com/NishantChandla/flytrap/internal/store"
-	"github.com/NishantChandla/flytrap/internal/version"
-	"github.com/NishantChandla/flytrap/web"
+	"github.com/safenow-ai/flytrap/internal/model"
+	"github.com/safenow-ai/flytrap/internal/store"
+	"github.com/safenow-ai/flytrap/internal/version"
+	"github.com/safenow-ai/flytrap/web"
 )
 
 var tmplFuncs = template.FuncMap{

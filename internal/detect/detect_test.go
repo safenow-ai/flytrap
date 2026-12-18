@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/NishantChandla/flytrap/internal/model"
+	"github.com/safenow-ai/flytrap/internal/model"
 )
 
 var t0 = time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC)

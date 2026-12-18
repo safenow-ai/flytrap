@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/NishantChandla/flytrap/internal/lab"
-	"github.com/NishantChandla/flytrap/internal/model"
-	"github.com/NishantChandla/flytrap/internal/plant"
-	"github.com/NishantChandla/flytrap/internal/tailor"
+	"github.com/safenow-ai/flytrap/internal/lab"
+	"github.com/safenow-ai/flytrap/internal/model"
+	"github.com/safenow-ai/flytrap/internal/plant"
+	"github.com/safenow-ai/flytrap/internal/tailor"
 )
 
 func run(t *testing.T, dir string, args ...string) string {

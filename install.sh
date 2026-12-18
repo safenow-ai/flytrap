@@ -1,10 +1,10 @@
 #!/bin/sh
 # Install the latest flytrap release.
-#   curl -fsSL https://raw.githubusercontent.com/NishantChandla/flytrap/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/safenow-ai/flytrap/main/install.sh | sh
 # Env: FLYTRAP_VERSION (e.g. 0.1.0), FLYTRAP_INSTALL_DIR (default /usr/local/bin, else ~/.local/bin).
 set -eu
 
-REPO="NishantChandla/flytrap"
+REPO="safenow-ai/flytrap"
 BASE="${FLYTRAP_DOWNLOAD_BASE:-https://github.com/$REPO/releases/download}"
 
 os=$(uname -s | tr '[:upper:]' '[:lower:]')

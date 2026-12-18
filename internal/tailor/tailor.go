@@ -15,7 +15,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/NishantChandla/flytrap/internal/llm"
+	"github.com/safenow-ai/flytrap/internal/llm"
 )
 
 // Profile holds the naming used to render decoys.

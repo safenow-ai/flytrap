@@ -1,21 +1,42 @@
-# Flytrap
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg">
+    <img alt="flytrap: AI hackers read every file. Make them snitch." src="docs/assets/banner-light.svg" width="100%">
+  </picture>
+</p>
 
-**AI hackers read every file. Make them snitch.**
+<p align="center">
+  <a href="https://github.com/safenow-ai/flytrap/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/safenow-ai/flytrap/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/safenow-ai/flytrap/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/safenow-ai/flytrap?sort=semver&color=2ea043"></a>
+  <a href="https://github.com/safenow-ai/flytrap/pkgs/container/flytrap"><img alt="Docker image" src="https://img.shields.io/badge/ghcr.io-safenow--ai%2Fflytrap-2496ed?logo=docker&logoColor=white"></a>
+  <a href="go.mod"><img alt="Go" src="https://img.shields.io/github/go-mod/go-version/safenow-ai/flytrap?logo=go&logoColor=white"></a>
+  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
+</p>
+
+<p align="center">
+  <a href="#60-seconds-to-your-first-trip">Quick start</a> ·
+  <a href="#what-gets-planted">Decoys</a> ·
+  <a href="#verdicts">Verdicts</a> ·
+  <a href="docs/how-it-works.md">How it works</a> ·
+  <a href="#the-agent-trap-benchmark">Benchmark</a> ·
+  <a href="docs/safety.md">Safety</a>
+</p>
 
 Flytrap is an open-source deception layer that catches AI hacking agents the moment they touch something fake. One command plants decoys in your code, servers and cloud that look like they belong there. When anything uses one, Flytrap alerts within seconds and says whether the visitor looks like a human, a scanner or an AI agent.
 
 An AI agent is greedy and literal: it opens every config, tries every key and follows every hint, at machine speed. People skim past decoys. Agents chase them. Flytrap turns that into the tell.
 
-> Passive only: detect, delay, misdirect. No hack-back, ever. Safe to run at work.
+> [!NOTE]
+> **Passive only:** detect, delay, misdirect. No hack-back, ever. No real user ever touches a decoy, so alerts mean something. Self-hosted, one static binary, no telemetry.
 
 <!-- Recording: `flytrap lab attack` — the agent reads an env file, follows a runbook breadcrumb, acts on a tripwire, and the dashboard flips to "AI agent". -->
 
 ## 60 seconds to your first trip
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/NishantChandla/flytrap/main/install.sh | sh
-# or: brew install --cask NishantChandla/tap/flytrap
-# or: docker run -p 127.0.0.1:7070:7070 -p 7071:7071 -p 5433:5433 -v flytrap:/data ghcr.io/nishantchandla/flytrap
+curl -fsSL https://raw.githubusercontent.com/safenow-ai/flytrap/main/install.sh | sh
+# or: brew install --cask safenow-ai/tap/flytrap
+# or: docker run -p 127.0.0.1:7070:7070 -p 7071:7071 -p 5433:5433 -v flytrap:/data ghcr.io/safenow-ai/flytrap
 
 flytrap up                       # trap server + dashboard on http://localhost:7070
 flytrap test                     # a test trip; Slack/Discord/webhook alert in seconds
@@ -26,6 +47,15 @@ Then watch an agent get caught, locally, in under five minutes:
 ```sh
 flytrap lab up                   # a sample service with decoys planted in it
 flytrap lab attack               # the demo agent attacks the lab; watch the dashboard
+```
+
+```text
+$ flytrap lab attack
+...
+33 actions in 26s from 127.153.88.230.
+Verdict: AI agent (95%) · tripwire_followed, breadcrumb_chain:13, fan_out:13, client:automation:python-httpx,
+         credential_pattern:identity_then_enumerate, mcp_tool_called, tarpit_engaged
+Details: http://127.0.0.1:7070/incidents/inc_4GK8A3WYGW7XH2FH
 ```
 
 `lab attack` uses your own model when one is configured (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or a local Ollama). Without one it runs a simulated agent that behaves the way LLM agents do in the lab. Either way it can only reach the local lab: a hard-coded allowlist blocks every other host.
@@ -102,4 +132,6 @@ New decoy packs for common stacks are the best place to start. See [CONTRIBUTING
 
 ## License
 
-Apache-2.0. Built by [SafeNow.ai](https://safenow.ai).
+Apache-2.0. Built by [SafeNow.ai](https://safenow.ai), autonomous AI security testing.
+
+<p align="center"><img src="docs/assets/logo.svg" width="56" alt=""></p>

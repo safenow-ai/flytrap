@@ -8,12 +8,12 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/NishantChandla/flytrap/internal/client"
-	"github.com/NishantChandla/flytrap/internal/config"
-	"github.com/NishantChandla/flytrap/internal/plant"
-	"github.com/NishantChandla/flytrap/internal/store"
-	"github.com/NishantChandla/flytrap/internal/token"
-	"github.com/NishantChandla/flytrap/internal/trap"
+	"github.com/safenow-ai/flytrap/internal/client"
+	"github.com/safenow-ai/flytrap/internal/config"
+	"github.com/safenow-ai/flytrap/internal/plant"
+	"github.com/safenow-ai/flytrap/internal/store"
+	"github.com/safenow-ai/flytrap/internal/token"
+	"github.com/safenow-ai/flytrap/internal/trap"
 )
 
 // Range is a throwaway trap server plus a freshly planted lab, all in-process on loopback ports. The

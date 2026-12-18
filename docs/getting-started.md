@@ -3,11 +3,11 @@
 ## Install
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/NishantChandla/flytrap/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/safenow-ai/flytrap/main/install.sh | sh
 ```
 
-Other options: `brew install --cask NishantChandla/tap/flytrap`, the Docker image
-`ghcr.io/nishantchandla/flytrap`, a binary from the releases page, or `go install github.com/NishantChandla/flytrap/cmd/flytrap@latest`.
+Other options: `brew install --cask safenow-ai/tap/flytrap`, the Docker image
+`ghcr.io/safenow-ai/flytrap`, a binary from the releases page, or `go install github.com/safenow-ai/flytrap/cmd/flytrap@latest`.
 
 ## Run the trap server
 
@@ -29,7 +29,7 @@ As a service: see `deploy/systemd/flytrap.service`. In Docker:
 
 ```sh
 docker run -d --name flytrap -p 127.0.0.1:7070:7070 -p 7071:7071 -p 5433:5433 \
-  -e FLYTRAP_PUBLIC_URL=https://ops-internal.example.com -v flytrap:/data ghcr.io/nishantchandla/flytrap
+  -e FLYTRAP_PUBLIC_URL=https://ops-internal.example.com -v flytrap:/data ghcr.io/safenow-ai/flytrap
 docker logs flytrap   # prints the dashboard login link
 ```
 
