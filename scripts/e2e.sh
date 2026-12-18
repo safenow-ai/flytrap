@@ -20,7 +20,7 @@ START=$(date +%s)
 step "build"
 go build -ldflags "-X github.com/safenow-ai/flytrap/internal/version.Version=e2e" -o "$WORK/flytrap" ./cmd/flytrap
 FT="$WORK/flytrap"
-"$FT" version | grep -q "flytrap e2e" || fail "version"
+"$FT" version | grep "flytrap e2e" >/dev/null || fail "version"
 
 # A webhook receiver that appends every POST body to a file.
 cat > "$WORK/recv.py" <<'EOF'
@@ -78,9 +78,9 @@ grep -q "Dry run: nothing was written" "$WORK/plan.txt" || fail "dry run"
 if "$FT" plant "$REPO" --apply </dev/null >/dev/null 2>&1; then fail "apply without a terminal or --yes should refuse"; fi
 "$FT" plant "$REPO" --apply --yes --agent-bait | tail -2
 [ -n "$(git -C "$REPO" status --porcelain)" ] || fail "apply wrote nothing"
-"$FT" decoys | grep -q "repo:payments-api/.env.production" || fail "manifest"
-"$FT" allowlist --format gitleaks | grep -q "\[allowlist\]" || fail "allowlist"
-"$FT" packs | grep -q "env-aws-legacy-deploy" || fail "packs"
+"$FT" decoys | grep "repo:payments-api/.env.production" >/dev/null || fail "manifest"
+"$FT" allowlist --format gitleaks | grep "\[allowlist\]" >/dev/null || fail "allowlist"
+"$FT" packs | grep "env-aws-legacy-deploy" >/dev/null || fail "packs"
 "$FT" remove "$REPO" --yes | tail -3
 [ -z "$(git -C "$REPO" status --porcelain --untracked-files=all)" ] || fail "remove left changes: $(git -C "$REPO" status --porcelain)"
 
@@ -104,7 +104,7 @@ step "aws canary module and key registration"
 "$FT" aws init --dir "$WORK/aws" --keys 2 | head -1
 for f in main.tf variables.tf outputs.tf versions.tf lambda/forwarder.py terraform.tfvars; do [ -f "$WORK/aws/$f" ] || fail "aws init: $f"; done
 echo '[{"access_key_id":"AKIAQEXAMPLEEXAMPLE2","secret_access_key":"wJalrXUtnFEMIK7MDENGbPxRfiCYEXAMPLEKEY12"}]' | "$FT" aws register --from-json -
-"$FT" aws status | grep -q "1 registered, 1 free" || fail "aws status"
+"$FT" aws status | grep "1 registered, 1 free" >/dev/null || fail "aws status"
 
 step "shutdown"
 kill -INT "$SERVER_PID"; wait "$SERVER_PID" 2>/dev/null || true; SERVER_PID=""
