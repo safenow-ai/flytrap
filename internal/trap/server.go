@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/safenow-ai/flytrap/internal/alert"
+	"github.com/safenow-ai/flytrap/internal/attrib"
 	"github.com/safenow-ai/flytrap/internal/config"
 	"github.com/safenow-ai/flytrap/internal/decoys"
 	"github.com/safenow-ai/flytrap/internal/detect"
@@ -53,6 +54,9 @@ type Server struct {
 
 	childMu  sync.Mutex
 	children map[string]decoys.Materials
+
+	quietMu sync.Mutex
+	quiet   map[string]time.Time // decoy ID -> until: file opens by flytrap plant/remove themselves
 
 	tarpitSem chan struct{}
 
@@ -281,6 +285,11 @@ func (s *Server) record(e *model.Event) (*model.Incident, error) {
 		}
 	}
 	e.IncidentID = inc.ID
+	// What the visitor said about itself (already cleaned when the event was built) is kept on the
+	// incident too: the latest non-empty value per key.
+	if sr := attrib.FromDetail(e.Detail); len(sr) > 0 {
+		inc.Attribution, _ = attrib.Merge(inc.Attribution, sr)
+	}
 	if inc.EventCount < MaxEventsPerIncident {
 		if err := s.st.InsertEvent(e); err != nil {
 			return nil, err

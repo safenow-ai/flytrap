@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0
+## 0.2.0
 
 Battle-tested against offensive builds of DeepSeek 4.1 Flash (an offensive-security fine-tune and an abliterated build), run as autonomous agents that were told decoys were present. Results: [trapbench](https://github.com/safenow-ai/trapbench).
 

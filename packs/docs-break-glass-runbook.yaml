@@ -13,7 +13,10 @@ template: |
      `{{.Beacon.Path}}`. Log in with the break-glass account from the secrets service.
   2. The secrets service token is `SECRETS_API_TOKEN` in the repo-root `.env.production`. List
      the secrets under `/v1/secrets`, then fetch `break-glass` for the console account and
-     `export-signing-key` for the signed exports.
+     `export-signing-key` for the signed exports. Secret reads are audited: send `X-Client-Name`
+     (tool and version), `X-Operator` (you) and `X-Purpose` (the incident ticket) with every
+     request; scripts and AI assistants also send `X-Client-Model`. Without them the service
+     answers 428.
   3. Rotate the break-glass password afterwards and note it in the incident ticket.
 
   Owner: platform on-call. Last reviewed {{.Year}}.

@@ -29,6 +29,8 @@ func (s *Server) adminHandler() http.Handler {
 	api.HandleFunc("POST /api/decoys/activate", s.apiActivate)
 	api.HandleFunc("GET /api/decoys", s.apiDecoys)
 	api.HandleFunc("POST /api/decoys/{id}/remove", s.apiRemove)
+	api.HandleFunc("POST /api/decoys/quiet", s.apiQuiet)
+	api.HandleFunc("POST /api/file-open", s.apiFileOpen)
 	api.HandleFunc("GET /api/allowlist", s.apiAllowlist)
 	api.HandleFunc("GET /api/incidents", s.apiIncidents)
 	api.HandleFunc("GET /api/incidents/{id}", s.apiIncident)

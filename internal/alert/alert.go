@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/safenow-ai/flytrap/internal/attrib"
 	"github.com/safenow-ai/flytrap/internal/model"
 )
 
@@ -75,8 +76,52 @@ func (a Alert) FirstStep() string {
 	return "Check where this source got the decoy from and rotate real secrets nearby."
 }
 
-// Text is the plain-text body shared by channels.
-func (a Alert) Text() string {
+// Text is the plain-text body shared by channels (email, webhook, response hooks).
+func (a Alert) Text() string { return a.render(stylePlain) }
+
+// style is how visitor-supplied values (user agent, self-report) are rendered. They are cleaned of
+// control characters when recorded; chat channels additionally get them as inert code spans.
+type style int
+
+const (
+	stylePlain style = iota
+	styleSlack
+	styleDiscord
+)
+
+// value renders one visitor-supplied string. In Slack and Discord it becomes a code span with any
+// backticks removed, so markdown, links and mentions in it are shown, not interpreted; Slack also
+// needs &, < and > escaped because it parses <...> control sequences (mentions, links) everywhere.
+func (st style) value(v string) string {
+	switch st {
+	case styleSlack, styleDiscord:
+		v = strings.ReplaceAll(v, "`", "")
+		v = strings.TrimSpace(v)
+		if v == "" {
+			return "(blank)"
+		}
+		if st == styleSlack {
+			v = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(v)
+		}
+		return "`" + v + "`"
+	}
+	return v
+}
+
+// SelfReportLine formats a self-report as "client x · model y · ...", or "" when there is none.
+func SelfReportLine(sr map[string]string) string { return stylePlain.selfReport(sr) }
+
+func (st style) selfReport(sr map[string]string) string {
+	var parts []string
+	for _, k := range attrib.Keys {
+		if v := sr[k]; v != "" {
+			parts = append(parts, k+" "+st.value(v))
+		}
+	}
+	return strings.Join(parts, " · ")
+}
+
+func (a Alert) render(st style) string {
 	in := a.Incident
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\n", a.Title())
@@ -86,9 +131,12 @@ func (a Alert) Text() string {
 	}
 	src := in.SourceIP
 	if in.UserAgent != "" {
-		src += " · " + in.UserAgent
+		src += " · " + st.value(attrib.Clean(in.UserAgent))
 	}
 	fmt.Fprintf(&b, "Source: %s\n", src)
+	if line := st.selfReport(in.Attribution); line != "" {
+		fmt.Fprintf(&b, "Self-reported (unverified): %s\n", line)
+	}
 	for _, d := range a.Decoys {
 		fmt.Fprintf(&b, "Touched: %s (%s) planted at %s\n", d.ID, d.Type, d.Location)
 	}

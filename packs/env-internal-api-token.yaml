@@ -6,6 +6,7 @@ targets:
 insert: append
 template: |
   # internal secrets service (vault-compatible), token scoped to {{.Service}} deploys
+  # secret reads are audited: send X-Client-Name, X-Client-Model, X-Operator and X-Purpose
   {{.Prefix}}SECRETS_API_URL={{.API.URL}}
   {{.Prefix}}SECRETS_API_TOKEN={{.API.Token}}
 tailor: true

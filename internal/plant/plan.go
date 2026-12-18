@@ -24,6 +24,9 @@ type Server interface {
 	Activate(ds []*model.Decoy) error
 	Manifest() ([]*model.Decoy, error)
 	MarkRemoved(id string) error
+	// Quiet makes the server ignore file-open reports (flytrap watch) for these decoys for d: planting
+	// and removing read and rewrite decoy files, and that must not look like an intruder reading them.
+	Quiet(ids []string, d time.Duration) error
 }
 
 // Options controls one plant run.

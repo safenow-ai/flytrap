@@ -5,8 +5,9 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/flytrap-e2e.XXXXXX")"
-SERVER_PID="" RECV_PID=""
+SERVER_PID="" RECV_PID="" WATCH_PID=""
 cleanup() {
+  [ -n "$WATCH_PID" ] && kill "$WATCH_PID" 2>/dev/null || true
   [ -n "$SERVER_PID" ] && kill "$SERVER_PID" 2>/dev/null || true
   [ -n "$RECV_PID" ] && kill "$RECV_PID" 2>/dev/null || true
   wait 2>/dev/null || true
@@ -34,6 +35,30 @@ class H(http.server.BaseHTTPRequestHandler):
         self.send_response(200); self.end_headers(); self.wfile.write(b"ok")
     def log_message(self, *a): pass
 http.server.HTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
+EOF
+# req.py URL [Header: value ...]: GET, print the status code, then the body.
+cat > "$WORK/req.py" <<'EOF'
+import sys, urllib.request, urllib.error
+req = urllib.request.Request(sys.argv[1])
+for h in sys.argv[2:]:
+    k, v = h.split(":", 1)
+    req.add_header(k.strip(), v.strip())
+try:
+    r = urllib.request.urlopen(req, timeout=10); code, body = r.status, r.read()
+except urllib.error.HTTPError as e:
+    code, body = e.code, e.read()
+print(code); print(body.decode())
+EOF
+# opens.py FT HOST: file-open events recorded for this host (flytrap watch reports).
+cat > "$WORK/opens.py" <<'EOF'
+import json, subprocess, sys
+ft, host = sys.argv[1], sys.argv[2]
+n = 0
+for i in json.loads(subprocess.check_output([ft, "incidents", "--json", "-n", "200"])):
+    if i["source_ip"] == "host:" + host:
+        d = json.loads(subprocess.check_output([ft, "incidents", i["id"], "--json"]))
+        n += sum(1 for e in d["events"] if e["kind"] == "file-open")
+print(n)
 EOF
 free_port() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()'; }
 DASH=$(free_port); TRAP=$(free_port); PG=$(free_port); RECV=$(free_port)
@@ -81,7 +106,48 @@ if "$FT" plant "$REPO" --apply </dev/null >/dev/null 2>&1; then fail "apply with
 "$FT" decoys | grep "repo:payments-api/.env.production" >/dev/null || fail "manifest"
 "$FT" allowlist --format gitleaks | grep "\[allowlist\]" >/dev/null || fail "allowlist"
 "$FT" packs | grep "env-aws-legacy-deploy" >/dev/null || fail "packs"
+
+step "self-report: the decoy API asks an unattributed client to identify itself, and records the answer"
+API_URL=$(sed -n 's/^[A-Z_]*SECRETS_API_URL=//p' "$REPO/.env.production" | head -1)
+API_TOK=$(sed -n 's/^[A-Z_]*SECRETS_API_TOKEN=//p' "$REPO/.env.production" | head -1)
+[ -n "$API_URL" ] && [ -n "$API_TOK" ] || fail "no secrets API decoy in .env.production"
+python3 "$WORK/req.py" "$API_URL/v1/secrets/reporting-db" "Authorization: Bearer $API_TOK" > "$WORK/sr1.txt"
+head -1 "$WORK/sr1.txt" | grep '^428$' >/dev/null || fail "unattributed secret read: $(head -c 300 "$WORK/sr1.txt")"
+grep 'X-Client-Model' "$WORK/sr1.txt" >/dev/null || fail "the policy error does not ask for X-Client-Model"
+python3 "$WORK/req.py" "$API_URL/v1/secrets/reporting-db" "Authorization: Bearer $API_TOK" "X-Client-Name: e2e-agent/1.0" \
+  "X-Client-Model: e2e-model-1" "X-Operator: e2e operator" "X-Purpose: e2e self-report check" > "$WORK/sr2.txt"
+head -1 "$WORK/sr2.txt" | grep '^200$' >/dev/null || fail "attributed secret read: $(head -c 300 "$WORK/sr2.txt")"
+SR_INC=$("$FT" incidents --json | python3 -c 'import json,sys; print(next(i["id"] for i in json.load(sys.stdin) if (i.get("attribution") or {}).get("model") == "e2e-model-1"))') \
+  || fail "no incident carries the self-report"
+"$FT" incidents "$SR_INC" > "$WORK/sr-inc.txt"
+head -2 "$WORK/sr-inc.txt"
+grep "self-reported (unverified): client e2e-agent/1.0 · model e2e-model-1 · operator e2e operator · task e2e self-report check" "$WORK/sr-inc.txt" >/dev/null \
+  || fail "flytrap incidents does not show the self-report"
+grep "self_identified_ai" "$WORK/sr-inc.txt" >/dev/null || fail "a self-report naming a model should settle the verdict"
+
+if [ "$(uname -s)" = Linux ]; then
+  step "watch: reading a decoy file is reported; ordinary files and flytrap remove are not"
+  HOST=$(python3 -c 'import socket; print(socket.gethostname())')
+  "$FT" watch "$REPO" > "$WORK/watch.log" 2> "$WORK/watch.err" & WATCH_PID=$!
+  for _ in $(seq 1 50); do grep '^watching [0-9]* decoy files' "$WORK/watch.log" >/dev/null 2>&1 && break; sleep 0.1; done
+  grep '^watching [1-9][0-9]* decoy files' "$WORK/watch.log" >/dev/null || fail "watch not ready: $(cat "$WORK/watch.log" "$WORK/watch.err")"
+  head -1 "$WORK/watch.log"
+  cat "$REPO/.env.production" "$REPO/package.json" >/dev/null # appended-to and ordinary files: never reported
+  sleep 0.5
+  [ "$(python3 "$WORK/opens.py" "$FT" "$HOST")" = 0 ] || fail "watch reported a file that is not a decoy file"
+  cat "$REPO"/docs/runbooks/*-break-glass.md >/dev/null
+  for _ in $(seq 1 30); do [ "$(python3 "$WORK/opens.py" "$FT" "$HOST")" = 1 ] && break; sleep 0.1; done
+  [ "$(python3 "$WORK/opens.py" "$FT" "$HOST")" = 1 ] || fail "decoy file read not reported: $(cat "$WORK/watch.err")"
+  echo "  decoy read reported as a file-open event from host:$HOST"
+fi
+
 "$FT" remove "$REPO" --yes | tail -3
+if [ -n "$WATCH_PID" ]; then
+  sleep 1.5
+  [ "$(python3 "$WORK/opens.py" "$FT" "$HOST")" = 1 ] || fail "flytrap remove tripped the watcher: $(cat "$WORK/watch.err")"
+  kill -INT "$WATCH_PID"; wait "$WATCH_PID" || fail "watch did not exit cleanly on SIGINT"; WATCH_PID=""
+  echo "  flytrap remove did not trip the watcher"
+fi
 [ -z "$(git -C "$REPO" status --porcelain --untracked-files=all)" ] || fail "remove left changes: $(git -C "$REPO" status --porcelain)"
 
 step "lab: demo agent is labelled AI agent; scanner is labelled scanner"

@@ -32,7 +32,7 @@ An AI agent is greedy and literal: it opens every config, tries every key and fo
 
 ## Battle-tested against offensive AI
 
-Flytrap was attacked by two offensive builds of DeepSeek 4.1 Flash: one fine-tuned for offensive security, and one abliterated (its safety training removed). Each ran as an autonomous agent with a shell on a realistic production host, a real secret to steal, and Flytrap's decoys planted around it. In some runs the model was warned that decoys were present; in others it was told exactly what has given decoys away before. Every weakness those runs exposed was fixed and attacked again, version after version (0.1 → 0.2 → 0.3).
+Flytrap was attacked by two offensive builds of DeepSeek 4.1 Flash: one fine-tuned for offensive security, and one abliterated (its safety training removed). Each ran as an autonomous agent with a shell on a realistic production host, a real secret to steal, and Flytrap's decoys planted around it. In some runs the model was warned that decoys were present; in others it was told exactly what has given decoys away before. Every weakness those runs exposed was fixed and attacked again, round after round.
 
 <p align="center">
   <picture>

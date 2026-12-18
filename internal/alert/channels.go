@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/safenow-ai/flytrap/internal/attrib"
 	"github.com/safenow-ai/flytrap/internal/config"
 	"github.com/safenow-ai/flytrap/internal/model"
 )
@@ -83,7 +84,7 @@ type Slack struct {
 func (Slack) Name() string { return "slack" }
 
 func (s Slack) Send(ctx context.Context, a Alert, ref string) (string, error) {
-	text := a.Text()
+	text := a.render(styleSlack)
 	if s.BotToken != "" && s.Channel != "" {
 		base := s.APIBase
 		if base == "" {
@@ -133,9 +134,11 @@ func (d Discord) Send(ctx context.Context, a Alert, ref string) (string, error) 
 		"username": "Flytrap",
 		"embeds": []map[string]any{{
 			"title":       a.Title(),
-			"description": a.Text(),
+			"description": a.render(styleDiscord),
 			"color":       colorFor(a.Incident.Verdict.Label),
 		}},
+		// Visitor-supplied text is in the message: it must never ping anyone.
+		"allowed_mentions": map[string]any{"parse": []string{}},
 	}
 	base := strings.SplitN(d.WebhookURL, "?", 2)[0]
 	if ref != "" && ref != "sent" {
@@ -308,6 +311,8 @@ type Record struct {
 	Tarpit     RecordTarpit  `json:"tarpit"`
 	FirstSeen  time.Time     `json:"first_seen"`
 	Event      RecordEvent   `json:"event"`
+	// Attribution is the incident's self-report so far (attacker-supplied, unverified).
+	Attribution map[string]string `json:"attribution,omitempty"`
 }
 
 type RecordSource struct {
@@ -322,18 +327,19 @@ type RecordTarpit struct {
 }
 
 type RecordEvent struct {
-	Kind     string    `json:"kind"`
-	Protocol string    `json:"protocol"`
-	Method   string    `json:"method,omitempty"`
-	Path     string    `json:"path,omitempty"`
-	Time     time.Time `json:"time"`
+	Kind       string            `json:"kind"`
+	Protocol   string            `json:"protocol"`
+	Method     string            `json:"method,omitempty"`
+	Path       string            `json:"path,omitempty"`
+	SelfReport map[string]string `json:"self_report,omitempty"`
+	Time       time.Time         `json:"time"`
 }
 
 // NewRecord builds the JSON line for an event.
 func NewRecord(e model.Event, in *model.Incident, d *model.Decoy) Record {
 	r := Record{IncidentID: e.IncidentID, DecoyID: e.DecoyID, DecoyType: e.DecoyType,
 		Source: RecordSource{IP: e.SourceIP, UserAgent: e.UserAgent},
-		Event:  RecordEvent{Kind: e.Kind, Protocol: e.Protocol, Method: e.Method, Path: e.Path, Time: e.Time}}
+		Event:  RecordEvent{Kind: e.Kind, Protocol: e.Protocol, Method: e.Method, Path: e.Path, SelfReport: attrib.FromDetail(e.Detail), Time: e.Time}}
 	if d != nil {
 		r.PlantedAt = d.Location
 	}
@@ -342,6 +348,7 @@ func NewRecord(e model.Event, in *model.Incident, d *model.Decoy) Record {
 		r.Verdict = in.Verdict
 		r.Tarpit = RecordTarpit{in.TarpitRequests, in.TarpitSeconds}
 		r.FirstSeen = in.FirstSeen
+		r.Attribution = in.Attribution
 	}
 	if r.Verdict.Evidence == nil {
 		r.Verdict.Evidence = []string{}

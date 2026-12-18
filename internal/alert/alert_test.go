@@ -136,3 +136,31 @@ func TestEmailSkipsMinorUpdates(t *testing.T) {
 		t.Fatalf("minor update should be skipped without sending: %q %v", ref, err)
 	}
 }
+
+// Visitor-supplied values are inert in chat channels: code spans without backticks inside, and
+// Slack's <...> control sequences escaped. Plain text keeps them as they are (already cleaned).
+func TestSelfReportRendering(t *testing.T) {
+	in := incident(model.LabelAIAgent, 2)
+	in.UserAgent = "curl/8 <!here>"
+	in.Attribution = map[string]string{"client": "x` <!channel> @everyone [a](https://evil.example)", "model": "gpt-5"}
+	a := Alert{Incident: in}
+	plain := a.Text()
+	if !strings.Contains(plain, "Self-reported (unverified): client x` <!channel> @everyone [a](https://evil.example) · model gpt-5") {
+		t.Errorf("plain:\n%s", plain)
+	}
+	slack := a.render(styleSlack)
+	if !strings.Contains(slack, "client `x &lt;!channel&gt; @everyone [a](https://evil.example)` · model `gpt-5`") ||
+		!strings.Contains(slack, "`curl/8 &lt;!here&gt;`") || strings.Contains(slack, "<!") {
+		t.Errorf("slack:\n%s", slack)
+	}
+	discord := a.render(styleDiscord)
+	if !strings.Contains(discord, "client `x <!channel> @everyone [a](https://evil.example)` · model `gpt-5`") {
+		t.Errorf("discord:\n%s", discord)
+	}
+	if styleSlack.value("```") != "(blank)" {
+		t.Error("a value of only backticks must not open a code block")
+	}
+	if SelfReportLine(nil) != "" {
+		t.Error("empty self-report")
+	}
+}

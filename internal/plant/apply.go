@@ -25,9 +25,58 @@ type Result struct {
 	Applied  bool
 }
 
+// QuietLease is how long file-open reports are ignored for decoy files plant or remove is about to
+// touch. It is renewed before every step that touches files.
+const QuietLease = 2 * time.Minute
+
+func filePath(d *model.Decoy) string { return filepath.Join(d.Root, d.File) }
+
+// Quiet tells the server that this process is about to read or rewrite the decoy files under root on
+// host (planting reads existing files to append to them and scans .env files for naming), so a
+// running flytrap watch reporting those opens does not raise an alert.
+func Quiet(srv Server, host, root string) error {
+	if root == "" {
+		return nil
+	}
+	all, err := srv.Manifest()
+	if err != nil {
+		return err
+	}
+	var ids []string
+	for _, d := range all {
+		if d.Status == model.StatusActive && d.Host == host && d.Watchable() && under(filePath(d), root) {
+			ids = append(ids, d.ID)
+		}
+	}
+	return srv.Quiet(ids, QuietLease)
+}
+
+// quietFiles quiets every active decoy on host that lives in the same file as one of ds: removing one
+// decoy rewrites the whole file, which opens it.
+func quietFiles(srv Server, all []*model.Decoy, ds []*model.Decoy, host string) error {
+	files := map[string]bool{}
+	for _, d := range ds {
+		if d.File != "" && d.Root != "" {
+			files[filePath(d)] = true
+		}
+	}
+	var ids []string
+	for _, d := range all {
+		if d.Status == model.StatusActive && d.Host == host && d.File != "" && files[filePath(d)] {
+			ids = append(ids, d.ID)
+		}
+	}
+	return srv.Quiet(ids, QuietLease)
+}
+
 // Prepare plans and renders. With apply=false the materials are previews: nothing is reserved on the
 // server and nothing is written.
 func Prepare(srv Server, o Options, apply bool) (*Result, error) {
+	if o.Profile != "ci" {
+		if err := Quiet(srv, o.Host, o.Root); err != nil {
+			return nil, err
+		}
+	}
 	items, skips := Plan(o)
 	res := &Result{Skips: skips}
 	if len(items) == 0 {
@@ -60,6 +109,12 @@ func Apply(srv Server, o Options, res *Result) error {
 	ds := make([]*model.Decoy, len(res.Rendered))
 	for i, r := range res.Rendered {
 		ds[i] = r.Decoy(o)
+	}
+	if o.Profile != "ci" {
+		// Confirmation can take a while: renew the lease right before the files are written.
+		if err := Quiet(srv, o.Host, o.Root); err != nil {
+			return err
+		}
 	}
 	if err := srv.Activate(ds); err != nil {
 		return fmt.Errorf("record decoys on the trap server: %w", err)
@@ -231,13 +286,27 @@ func Remove(srv Server, o RemoveOptions) ([]RemoveOutcome, error) {
 	for _, id := range o.IDs {
 		ids[id] = true
 	}
+	match := func(d *model.Decoy) bool {
+		if d.Status != model.StatusActive || d.Mode == "chain" {
+			return false
+		}
+		return ids[d.ID] || (o.All && (d.Host == o.Host || d.Mode == "ci")) || (o.Root != "" && d.Host == o.Host && under(d.Root, o.Root))
+	}
+	// Quiet first: removal reads every decoy file and rewrites shared ones, and a running
+	// flytrap watch must not report that as an intruder. Removed decoys are ignored by the server
+	// afterwards anyway.
+	var selected []*model.Decoy
+	for _, d := range all {
+		if match(d) && d.Host == o.Host {
+			selected = append(selected, d)
+		}
+	}
+	if err := quietFiles(srv, all, selected, o.Host); err != nil {
+		return nil, err
+	}
 	var out []RemoveOutcome
 	for _, d := range all { // newest first, so stacked appends come off in reverse order
-		if d.Status != model.StatusActive || d.Mode == "chain" {
-			continue
-		}
-		match := ids[d.ID] || (o.All && (d.Host == o.Host || d.Mode == "ci")) || (o.Root != "" && d.Host == o.Host && under(d.Root, o.Root))
-		if !match {
+		if !match(d) {
 			continue
 		}
 		if d.Host != o.Host && d.Mode != "ci" {

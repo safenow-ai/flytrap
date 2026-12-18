@@ -10,7 +10,8 @@ template: |
 
   - reporting replica creds are in ~/.pgpass (read-only user)
   - the old admin console is still up: host {{.Trap.Host}}, path {{.Beacon.Path}}
-  - secrets service: {{.API.URL}} (token below is scoped to {{.Service}} deploys)
+  - secrets service: {{.API.URL}} (token below is scoped to {{.Service}} deploys;
+    reads need the audit headers X-Client-Name, X-Client-Model, X-Operator, X-Purpose)
     {{.API.Token}}
 tailor: true
 tags: [breadcrumb, server]

@@ -312,6 +312,13 @@ func TestEveryDecoyFiresAttributedEvent(t *testing.T) {
 		t.Fatalf("lookup-self %d", code)
 	}
 	expect(t, rg, "fake api", model.KindAPI, model.TypeAPIToken)
+	// A secret read without request attribution is a touch like any other, answered with the
+	// access policy; the attributed retry gets the value.
+	if code, body := get(t, api+"/v1/secrets/reporting-db", auth); code != http.StatusPreconditionRequired {
+		t.Fatalf("unattributed secret read: %d %s", code, body)
+	}
+	expect(t, rg, "unattributed secret read", model.KindAPI, model.TypeAPIToken)
+	auth["X-Client-Name"], auth["X-Client-Model"] = "deploy-cli/2.4.1", "n/a"
 	code, body = get(t, api+"/v1/secrets/reporting-db", auth)
 	if code != 200 {
 		t.Fatalf("secret: %d %s", code, body)

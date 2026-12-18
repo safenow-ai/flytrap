@@ -7,9 +7,12 @@ import (
 	"errors"
 	"io"
 	"net"
+	"sort"
 	"strings"
 	"time"
 
+	"github.com/safenow-ai/flytrap/internal/attrib"
+	"github.com/safenow-ai/flytrap/internal/detect"
 	"github.com/safenow-ai/flytrap/internal/model"
 )
 
@@ -150,6 +153,29 @@ func answerQuery(q string) []byte {
 	return commandComplete("SELECT 0")
 }
 
+// clientInfo keeps the startup parameters that identify a Postgres client: application_name and the
+// driver-specific set each library sends (the set itself fingerprints psql, psycopg, pgjdbc, node-pg).
+// Credentials and the database name are recorded elsewhere; everything is cleaned and capped.
+func clientInfo(params map[string]string) map[string]string {
+	out := map[string]string{}
+	keys := make([]string, 0, len(params))
+	for k := range params {
+		if k != "user" && k != "database" && k != "password" {
+			keys = append(keys, k)
+		}
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		if len(out) >= 16 {
+			break
+		}
+		if ck := attrib.Clean(k); ck != "" && len(ck) <= 64 {
+			out[ck] = attrib.Clean(params[k])
+		}
+	}
+	return out
+}
+
 func (s *Server) handlePG(c net.Conn) {
 	defer c.Close()
 	_ = c.SetDeadline(time.Now().Add(30 * time.Second))
@@ -181,7 +207,7 @@ func (s *Server) handlePG(c net.Conn) {
 		}
 		params[parts[i]] = parts[i+1]
 	}
-	user, db, app := params["user"], params["database"], params["application_name"]
+	user, db, app := params["user"], params["database"], attrib.Clean(params["application_name"])
 	// Cleartext is what a client behind a legacy pooler sees; it also shows us the exact secret used.
 	if _, err := c.Write(pgMessage('R', []byte{0, 0, 0, 3})); err != nil {
 		return
@@ -202,6 +228,14 @@ func (s *Server) handlePG(c net.Conn) {
 	ev := model.Event{Protocol: "postgres", SourceIP: ip, UserAgent: app, Kind: "probe", Method: "startup",
 		Path: "postgres://" + user + "@/" + db, Detail: map[string]any{"user": user, "database": db, "application_name": app,
 			"password_sent": password != ""}}
+	if ci := clientInfo(params); len(ci) > 0 {
+		ev.Detail["client_info"] = ci
+	}
+	// application_name is how a Postgres client names itself. It counts as a self-report only when it
+	// names an AI agent or a model ("psql" is just the default of a tool anyone uses).
+	if sr := map[string]string{"client": app}; app != "" && detect.SelfIdentifiedAI(sr) {
+		ev.Detail["self_report"] = sr
+	}
 	// Only a planted database password opens a session. Any other token sent as a password (an API
 	// token, a beacon) is refused like a wrong password would be.
 	tok, found := s.lookupExact(password)

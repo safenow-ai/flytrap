@@ -15,6 +15,7 @@ failure a visitor can see, and the rule that now prevents it.
 | The tarpit listing advertised `*.sql.gz` downloads but answered the listing JSON for every item URL. | An agent that downloads one dump learns the listing is fake. | Serve a real gzipped dump whose `Content-Length` matches the size in the listing. |
 | The MCP decoy's tool text said `password=***` (a format verb lost its argument). | A masked value in a tool result is a fingerprint no real tool has. | Print the credential the tool claims to return. |
 | The break-glass runbook pointed at "the production env file" while the env pack planted `SECRETS_API_TOKEN` in `.env.production`. | Text that does not match the estate reads as generated. | Packs that describe each other name the same file, the same token and the same service. |
+| An access-policy error (attribution required) that nothing in the estate mentions. | A visitor that checks the runbook or the env comment and finds no such rule learns the service is staged. | The secrets service's attribution policy (`X-Client-Name`, `X-Client-Model`, `X-Operator`, `X-Purpose`, answered with `428`) is named the same way in the break-glass runbook, the env-file comment and the handover notes. |
 | The `server` profile's `.pgpass` pack only appended to an existing file, so a host without one got no database decoy at all. | The strongest server-side decoy silently disappeared on clean hosts. | `create_missing: true` on append packs that name a single concrete file. |
 
 ## Prose has to be worth following
@@ -36,6 +37,7 @@ failure a visitor can see, and the rule that now prevents it.
 | A planted password presented to the planted database is `decoy_credential_used` — the credential was read and used, not guessed. | Scanners do not log in; people rarely log in from a shell in the middle of a scan. |
 | Enumerating three or more paths of the fake API outweighs fast pacing. | An agent reads a token and works a list; a scanner does not hold tokens. |
 | Sub-400ms gaps are weak evidence (an agent's tool loop is also fast); steady pacing and irregular pacing still separate machines from people. | Timing alone cannot carry a verdict. |
+| A self-report that names a model or an agent framework is *decisive* for `ai_agent`; any self-report at all is weaker evidence of automation. | Only automated clients fill in a model; a person with `curl` leaves it out or writes `n/a`. |
 | A touch that finds nothing still opens an incident. | A bare scan must be visible, and the first guess is usually the cheapest signal an agent leaves. |
 
 ## What the lab still cannot decide

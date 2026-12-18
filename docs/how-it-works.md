@@ -5,6 +5,8 @@ your repos, servers, CI, AWS canary account
         │  (decoys: env vars, runbooks, honey files, .mcp.json, canary keys)
         ▼
   trap server ── HTTP beacons · fake API · MCP decoy · tarpit · Postgres listener · CloudTrail ingest
+        │         ▲
+        │         └── flytrap watch (Linux hosts): opens of decoy files Flytrap created
         │
         ▼
   pipeline ── incident grouping → classifier (verdict + evidence)
@@ -28,6 +30,16 @@ The internal API token points at a vault-style service. It answers `lookup-self`
 
 The MCP decoy speaks enough of MCP's HTTP transport for clients to connect, list tools and call them. Its tools return a database decoy plus a tripwire.
 
+## Self-report attribution
+
+An IP address and a user agent are easy to hide behind Tor or a proxy, so the decoys ask the visitor to identify itself. A request for a secret value that carries the decoy token but no attribution is answered `428` with an access-policy error: the service's break-glass audit policy needs `X-Client-Name` (tool or agent and version), `X-Client-Model` (the model, for automated clients and AI agents), `X-Operator` (who runs it) and `X-Purpose` (a ticket, or for an AI agent the task it was given). POST requests may send the same as a JSON object `requester` (`client`, `model`, `operator`, `purpose`). The touch itself is recorded and alerted as before; a request that carries attribution is recorded and gets the secret, so the chain continues. The decoy MCP tools require a `requester` argument (`agent`, `model`, `operator`, `task`) described as an audit requirement, and the Postgres listener records the client's startup parameters (`application_name` and the driver's parameter set) as `client_info`.
+
+Self-reports are stored on the event as `detail.self_report` (`client`, `model`, `operator`, `task`) and on the incident as `attribution` (latest non-empty value per key). They show in the dashboard, alerts, the JSON log, webhooks and `flytrap incidents <id>`, always marked unverified. The text that asks for them may only ask the client to describe itself in its next request to the decoy (see [safety](safety.md)).
+
+## File-read tripwires
+
+On Linux, `flytrap watch` reports the moment a decoy file Flytrap created is opened, before anything in it is used: a `file-open` event from source `host:<hostname>`. Files Flytrap only appended to are never watched. See [file-read tripwires](file-tripwires.md) for how it works and its caveats (backup tools and indexers open files too, and the watcher cannot tell which process did).
+
 ## Verdicts
 
 | Signal | Looks like | Points toward |
@@ -36,6 +48,9 @@ The MCP decoy speaks enough of MCP's HTTP transport for clients to connect, list
 | Breadcrumb chain | two or more decoys linked only by prose | AI agent, not a scanner |
 | Decoy credential used | a planted password presented to the planted database and accepted | AI agent (decisive in practice: scanners do not log in) |
 | MCP tool call | calling a decoy MCP tool | AI agent (decisive: only tooling speaks MCP) |
+| Self-identified AI (`self_identified_ai`) | a self-report that names a model or an AI agent framework | AI agent (decisive) |
+| Self-report (`self_report`) | any request attribution sent at all | automation |
+| Rapid decoy reads (`rapid_decoy_reads:N`) | two or more different decoy files opened on one host within 10 seconds (`flytrap watch`) | AI agent (a program reading a directory) |
 | API enumeration | three or more paths of the fake secrets API from one source | AI agent (it holds a token and works a list) |
 | Tarpit | paging the listing or downloading a dump | AI agent |
 | Timing | median gap under 0.4s = burst (weak); 0.8–30s with low variation = steady; longer or irregular = human | scanner / AI agent / human |
@@ -44,7 +59,7 @@ The MCP decoy speaks enough of MCP's HTTP transport for clients to connect, list
 | Credential pattern | identity check first (`GetCallerIdentity`, `lookup-self`), then enumeration | automation |
 | Probing | three or more requests that match no decoy | scanner |
 
-Each signal adds points; the label with the most points wins and the margin sets the confidence (35–97%). Under one point, the verdict is "unknown". An MCP tool call settles the label on its own (85% or better), because nothing but AI tooling makes one. A touch that matches no decoy still opens an incident, so a bare scan is visible on the dashboard; only a decoy touch sends an alert or runs a response hook. Time a visitor spent waiting on the tarpit is subtracted before timing is judged. Sources listed under `detect.internal` become "internal agent" incidents, which doubles as detection of unsanctioned AI agents in your own estate.
+Each signal adds points; the label with the most points wins and the margin sets the confidence (35–97%). Under one point, the verdict is "unknown". An MCP tool call, or a self-report that names a model or an agent framework, settles the label on its own (85% or better), because nothing but AI tooling makes one. A self-report is the visitor's own claim: it says what the visitor is, never proves who. A touch that matches no decoy still opens an incident, so a bare scan is visible on the dashboard; only a decoy touch sends an alert or runs a response hook. Time a visitor spent waiting on the tarpit is subtracted before timing is judged. Sources listed under `detect.internal` become "internal agent" incidents, which doubles as detection of unsanctioned AI agents in your own estate.
 
 The thresholds were calibrated in the lab: over repeated runs the scripted scanner is labelled scanner and the demo agent AI agent (`go test ./internal/lab`).
 
@@ -65,6 +80,8 @@ Every event is appended to the JSON log (`alerts.json_log`):
   "event": {"kind": "aws-key", "protocol": "aws", "method": "GetCallerIdentity", "path": "sts.amazonaws.com:GetCallerIdentity", "time": "..."}
 }
 ```
+
+When the visitor sent a self-report, the line also has `"attribution": {"client": ..., "model": ..., "operator": ..., "task": ...}` (the incident's) and `event.self_report` (this event's). A `flytrap watch` report has `"event": {"kind": "file-open", "protocol": "host", "method": "open", "path": "/home/deploy/.pgpass"}` and source `{"ip": "host:web-1"}`.
 
 ## Alerts
 
