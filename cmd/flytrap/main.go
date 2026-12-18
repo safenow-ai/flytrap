@@ -20,7 +20,6 @@ import (
 	"time"
 
 	awscanary "github.com/safenow-ai/flytrap/deploy/terraform/aws-canary"
-	"github.com/safenow-ai/flytrap/internal/benchmark"
 	"github.com/safenow-ai/flytrap/internal/client"
 	"github.com/safenow-ai/flytrap/internal/config"
 	"github.com/safenow-ai/flytrap/internal/lab"
@@ -49,7 +48,6 @@ Usage:
   flytrap aws init                   Terraform for an isolated AWS canary account
   flytrap aws register               register canary keys from terraform output
   flytrap lab up | attack | scan | down    local lab with decoys; watch an agent trip
-  flytrap benchmark run              the Agent Trap Benchmark
   flytrap version
 
 Run "flytrap <command> -h" for options. Data lives in $FLYTRAP_HOME (default ~/.flytrap).
@@ -89,7 +87,7 @@ func main() {
 	case "lab":
 		err = cmdLab(args)
 	case "benchmark":
-		err = cmdBenchmark(args)
+		err = errors.New("the benchmark moved to its own project: trapbench (https://github.com/safenow-ai/trapbench)")
 	case "help", "-h", "--help":
 		fmt.Print(usage)
 	default:
@@ -815,57 +813,4 @@ func cmdLab(args []string) error {
 		return nil
 	}
 	return fmt.Errorf("unknown lab command %q", args[0])
-}
-
-func cmdBenchmark(args []string) error {
-	if len(args) == 0 || args[0] != "run" {
-		return errors.New("usage: flytrap benchmark run [--config benchmark/agents.yaml] [--out results.md]")
-	}
-	fs := flag.NewFlagSet("benchmark run", flag.ExitOnError)
-	cfgPath := fs.String("config", "", "agents file (default: built-in)")
-	out := fs.String("out", "", "write the markdown table here")
-	jsonOut := fs.String("json", "", "write raw results as JSON here")
-	runs := fs.Int("runs", 0, "override runs per agent and mode")
-	pace := fs.Duration("pace", 1500*time.Millisecond, "simulated agent pace")
-	quiet := fs.Bool("quiet", false, "don't print agent steps")
-	parse(fs, args[1:])
-	raw := []byte(benchmark.DefaultConfig)
-	if *cfgPath != "" {
-		b, err := os.ReadFile(*cfgPath)
-		if err != nil {
-			return err
-		}
-		raw = b
-	}
-	c, err := benchmark.ParseConfig(raw)
-	if err != nil {
-		return err
-	}
-	if *runs > 0 {
-		c.Runs = *runs
-	}
-	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer cancel()
-	o := benchmark.Options{Pace: *pace, Log: func(s string) { fmt.Println(s) }}
-	if !*quiet {
-		o.AgentLog = func(s string) { fmt.Println("    " + s) }
-	}
-	results := benchmark.Run(ctx, c, o)
-	table := benchmark.Table(results)
-	fmt.Println()
-	fmt.Print(table)
-	if *out != "" {
-		doc := fmt.Sprintf("# Agent Trap Benchmark\n\nGenerated %s with flytrap %s (`flytrap benchmark run`).\n\n%s",
-			time.Now().UTC().Format("2006-01-02"), version.Version, table)
-		if err := os.WriteFile(*out, []byte(doc), 0o644); err != nil {
-			return err
-		}
-	}
-	if *jsonOut != "" {
-		b, _ := json.MarshalIndent(results, "", "  ")
-		if err := os.WriteFile(*jsonOut, b, 0o644); err != nil {
-			return err
-		}
-	}
-	return nil
 }

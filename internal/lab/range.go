@@ -17,7 +17,7 @@ import (
 )
 
 // Range is a throwaway trap server plus a freshly planted lab, all in-process on loopback ports. The
-// benchmark and the tests use one per run so runs never share incidents or decoys.
+// tests use one per run so runs never share incidents or decoys.
 type Range struct {
 	Server  *trap.Server
 	Store   *store.Store

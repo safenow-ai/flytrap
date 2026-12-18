@@ -1,4 +1,4 @@
-// Package client talks to a trap server's admin API (used by the CLI, the lab and the benchmark).
+// Package client talks to a trap server's admin API (used by the CLI and the lab).
 package client
 
 import (

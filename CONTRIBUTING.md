@@ -6,7 +6,7 @@ Thanks for helping. The most useful contributions are **decoy packs** for stacks
 
 ```sh
 go test ./...              # unit and integration tests (the lab test takes ~40s; -short skips it)
-./scripts/e2e.sh           # end-to-end: install → up → plant → remove → lab → benchmark
+./scripts/e2e.sh           # end-to-end: install → up → plant → remove → lab
 go run ./cmd/flytrap up
 ```
 

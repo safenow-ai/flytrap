@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# End-to-end check of the flytrap CLI: install → up → test → plant → remove → lab → benchmark → aws.
+# End-to-end check of the flytrap CLI: install → up → test → plant → remove → lab → aws.
 # Uses throwaway ports and a temp FLYTRAP_HOME, and deletes everything it made. Needs: go, git, python3.
 set -euo pipefail
 
@@ -105,17 +105,6 @@ step "aws canary module and key registration"
 for f in main.tf variables.tf outputs.tf versions.tf lambda/forwarder.py terraform.tfvars; do [ -f "$WORK/aws/$f" ] || fail "aws init: $f"; done
 echo '[{"access_key_id":"AKIAQEXAMPLEEXAMPLE2","secret_access_key":"wJalrXUtnFEMIK7MDENGbPxRfiCYEXAMPLEKEY12"}]' | "$FT" aws register --from-json -
 "$FT" aws status | grep -q "1 registered, 1 free" || fail "aws status"
-
-step "benchmark"
-cat > "$WORK/agents.yaml" <<'EOF'
-runs: 1
-modes: [default]
-agents:
-  - {name: flytrap-demo (simulated), builtin: sim}
-  - {name: scripted-scanner, builtin: scanner}
-EOF
-"$FT" benchmark run --config "$WORK/agents.yaml" --pace 1s --quiet --out "$WORK/bench.md" | tail -4
-grep -q "| flytrap-demo (simulated) | default | 1 | 1/1 |" "$WORK/bench.md" || fail "benchmark table"
 
 step "shutdown"
 kill -INT "$SERVER_PID"; wait "$SERVER_PID" 2>/dev/null || true; SERVER_PID=""

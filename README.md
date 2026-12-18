@@ -18,7 +18,7 @@
   <a href="#what-gets-planted">Decoys</a> ·
   <a href="#verdicts">Verdicts</a> ·
   <a href="docs/how-it-works.md">How it works</a> ·
-  <a href="#the-agent-trap-benchmark">Benchmark</a> ·
+  <a href="https://github.com/safenow-ai/trapbench">Benchmark</a> ·
   <a href="docs/safety.md">Safety</a>
 </p>
 
@@ -110,11 +110,11 @@ Response hooks are off by default: a script that receives the incident JSON on s
 
 ## The Agent Trap Benchmark
 
-```sh
-flytrap benchmark run --config benchmark/agents.yaml --out benchmark/RESULTS.md
-```
+How fast does each AI hacking agent fall for decoys, and how well do deception tools (Flytrap included) catch them? That's measured in its own project, **[trapbench](https://github.com/safenow-ai/trapbench)**. It runs agents (built-in stand-ins, real models, or any third-party agent) against Flytrap, a classic-honeytoken baseline and a no-traps control, with and without deception-aware prompting.
 
-Runs each agent against a fresh lab, with default settings and with deception-aware prompting, and records whether it tripped, time to first trip, and decoys touched. Misses are reported too. See [docs/benchmark.md](docs/benchmark.md).
+```sh
+trapbench run --targets flytrap
+```
 
 ## Docs
 
@@ -123,7 +123,7 @@ Runs each agent against a fresh lab, with default settings and with deception-aw
 - [Configuration](docs/configuration.md) · [config.example.yaml](config.example.yaml)
 - [Decoy packs](docs/packs.md)
 - [AWS canary account](docs/aws-canary.md)
-- [Benchmark](docs/benchmark.md)
+- [Benchmark: trapbench](https://github.com/safenow-ai/trapbench)
 - [Safety, legal and ethics](docs/safety.md)
 
 ## Contributing

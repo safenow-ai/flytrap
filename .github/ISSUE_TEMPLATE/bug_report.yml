@@ -25,7 +25,7 @@ body:
     id: area
     attributes:
       label: Area
-      options: [Planting / removal, Trap server, Verdicts / classifier, Alerts, Response hooks, Dashboard, AWS canary / Terraform, Lab / demo agent, Benchmark, Other]
+      options: [Planting / removal, Trap server, Verdicts / classifier, Alerts, Response hooks, Dashboard, AWS canary / Terraform, Lab / demo agent, Other]
     validations:
       required: true
   - type: textarea
