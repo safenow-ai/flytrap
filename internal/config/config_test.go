@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -67,5 +68,37 @@ func TestExampleConfigLoads(t *testing.T) {
 	}
 	if c.Trap.PublicURL != "https://ops.example.com" || len(c.Respond.Script.Command) != 1 || c.Alerts.Email.SMTPPort != 587 {
 		t.Fatalf("example config = %+v", c)
+	}
+}
+
+// Processes started together (flytrap up plus a CLI command) must agree on one token.
+func TestAdminTokenConcurrent(t *testing.T) {
+	t.Setenv("FLYTRAP_TOKEN", "")
+	for round := 0; round < 20; round++ {
+		home := t.TempDir()
+		out := make(chan string, 8)
+		for i := 0; i < 8; i++ {
+			go func() {
+				tok, err := AdminToken(home)
+				if err != nil {
+					t.Error(err)
+				}
+				out <- tok
+			}()
+		}
+		first := <-out
+		for i := 1; i < 8; i++ {
+			if got := <-out; got != first {
+				t.Fatalf("round %d: tokens differ: %q vs %q", round, got, first)
+			}
+		}
+		onDisk, _ := os.ReadFile(filepath.Join(home, "admin.token"))
+		if strings.TrimSpace(string(onDisk)) != first {
+			t.Fatalf("token on disk %q, returned %q", onDisk, first)
+		}
+		entries, _ := os.ReadDir(home)
+		if len(entries) != 1 {
+			t.Fatalf("leftover temp files: %v", entries)
+		}
 	}
 }

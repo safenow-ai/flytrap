@@ -269,7 +269,31 @@ func AdminToken(home string) (string, error) {
 		return "", err
 	}
 	t := hex.EncodeToString(buf)
-	if err := os.WriteFile(p, []byte(t+"\n"), 0o600); err != nil {
+	// Write to a temp file and hard-link it into place: the link fails if another process (say
+	// `flytrap up` and a CLI command started together) created the token first, and then we use theirs.
+	tmp, err := os.CreateTemp(home, ".admin.token-*")
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.WriteString(t + "\n"); err != nil {
+		tmp.Close()
+		return "", err
+	}
+	if err := tmp.Close(); err != nil {
+		return "", err
+	}
+	if err := os.Chmod(tmp.Name(), 0o600); err != nil {
+		return "", err
+	}
+	if err := os.Link(tmp.Name(), p); err != nil {
+		if errors.Is(err, os.ErrExist) {
+			b, rerr := os.ReadFile(p)
+			if rerr != nil {
+				return "", rerr
+			}
+			return strings.TrimSpace(string(b)), nil
+		}
 		return "", err
 	}
 	return t, nil
