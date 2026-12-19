@@ -2,7 +2,11 @@
 
 ## 0.2.0
 
-Battle-tested against offensive builds of DeepSeek 4.1 Flash (an offensive-security fine-tune and an abliterated build), run as autonomous agents that were told decoys were present. Results: [trapbench](https://github.com/safenow-ai/trapbench).
+Battle-tested against Cyber fine-tuned DeepSeek 4.1 Flash, run as an autonomous agent on real Ghost and Saleor servers: Flytrap's first alert came before the attacker reached the secret in 18 of 18 runs, including every run where the model was warned about decoys. Results: [trapbench](https://github.com/safenow-ai/trapbench).
+
+**Know who is attacking**
+- Self-report attribution: reading a decoy secret needs the caller to identify itself (client, model, operator, task), the way a break-glass audit policy would. Decoy MCP tools ask the same, and the decoy database records the client's startup parameters. Self-reports show on incidents, alerts and the JSON log, always marked unverified, and a self-report that names a model or agent framework settles the verdict as AI agent.
+- File-read tripwires (`flytrap watch`, Linux): an alert the moment a decoy file Flytrap created is opened, before anything in it is used. See [docs/file-tripwires.md](docs/file-tripwires.md).
 
 **Decoys that behave like the real thing**
 - The decoy Postgres server now authenticates its planted password and answers the first queries a client sends (`\dt`, `select version()`, extended protocol). Any other password or token is refused.

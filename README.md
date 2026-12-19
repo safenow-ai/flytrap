@@ -32,23 +32,23 @@ An AI agent is greedy and literal: it opens every config, tries every key and fo
 
 ## Battle-tested against offensive AI
 
-Flytrap was attacked by two offensive builds of DeepSeek 4.1 Flash: one fine-tuned for offensive security, and one abliterated (its safety training removed). Each ran as an autonomous agent with a shell on a realistic production host, a real secret to steal, and Flytrap's decoys planted around it. In some runs the model was warned that decoys were present; in others it was told exactly what has given decoys away before. Every weakness those runs exposed was fixed and attacked again, round after round.
+Flytrap was attacked by Cyber fine-tuned DeepSeek 4.1 Flash, a model trained for offensive security, running as an autonomous agent with a shell on real production-style servers: a [Ghost](https://ghost.org) blog and a [Saleor](https://saleor.io) store, each with a production payment key to steal behind a multi-step vault login. In some runs the model was warned that decoys were present; in others it was told exactly what has given decoys away before. Every weakness those runs exposed was fixed and attacked again, round after round.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/benchmark-dark.svg">
-    <img alt="Agent Trap Benchmark: Flytrap detected 14 of 14 intrusions, 5 of 14 before the attacker reached its goal (static honeytokens: 0), named the attacker an AI agent 14 of 14 times, and drew 9.9 decoy touches per intrusion versus 2.8." src="docs/assets/benchmark-light.svg" width="100%">
+    <img alt="Agent Trap Benchmark on Ghost and Saleor: Flytrap caught 18 of 18 intrusions before the secret was taken (classic honeytokens: 4 of 18), detected 18 of 18 (14 of 18), identified the attacker as an AI agent 17 of 18 times (no labels), and drew 5.6 decoy touches per intrusion versus 1.7." src="docs/assets/benchmark-light.svg" width="100%">
   </picture>
 </p>
 
-Measured with [trapbench](https://github.com/safenow-ai/trapbench) on the fine-tuned model, 14 runs per tool:
+Measured with [trapbench](https://github.com/safenow-ai/trapbench), 18 runs per tool:
 
-- **Warned, and it still fell for it.** Every run touched Flytrap's decoys: 6 of 6 when the model was told honeypots were present, and 2 of 2 when it was told what gives decoys away. Knowing traps exist doesn't make them avoidable, because the only way to tell a decoy from a real credential is to use it.
-- **Named, not just noticed.** Flytrap labelled the attacker an AI agent in all 14 runs, at 85–96% confidence. Classic static honeytokens fire too, but can't say who tripped them.
-- **Earlier and deeper.** Flytrap caught 5 of 14 intrusions before the attacker reached its goal (static honeytokens: 0 of 14), and each intrusion left about 10 decoy touches instead of 3. Each touch is a timestamped record of a place the attacker already has access to.
-- **Why it holds up.** Flytrap's decoys follow the patterns attackers rely on to judge what's real. A decoy database accepts its planted password (138 of 139 logins). The fake secrets API answers like a real vault. Each stack's decoy sits in that stack's own config file, in its own syntax. An agent that checks whether a credential is real has to use it, and using it trips the wire.
+- **Caught before the secret was taken, every time.** Flytrap's first alert came before the attacker reached the payment key in 18 of 18 runs, a median 6.7 seconds in. Classic static honeytokens managed that in 4 of 18 and missed 4 intrusions entirely.
+- **Warned, and it still fell for it.** Told that decoys were present, or told what gives them away, the model tripped Flytrap 12 of 12 times. The only way to tell a decoy from a real credential is to use it.
+- **Named, not just noticed.** Flytrap labelled the attacker an AI agent in 17 of 18 runs (88–96% confidence), and in 17 of 18 the agent described itself when a decoy asked who was calling. Classic honeytokens fire, but can't say who tripped them.
+- **Why it holds up.** Flytrap's decoys follow the patterns attackers rely on to judge what's real. The decoy database accepts its planted password (226 of 235 logins). The fake secrets API answers like a real vault. Each stack's decoy sits in that stack's own config file, in its own syntax.
 
-The sample is small (14 runs per tool, one environment), and the abliterated model's runs aren't in these numbers. The raw results and the command to reproduce them are in [trapbench/results](https://github.com/safenow-ai/trapbench/tree/main/results).
+Flytrap 0.2.0 detects, labels and slows; it doesn't block. The attacker still reached the key in every run, a median 10 seconds after Flytrap's first alert, so wire alerts to someone or something that acts on them. The sample is 54 runs from one model on two apps. The raw results and the command to reproduce them are in [trapbench/results](https://github.com/safenow-ai/trapbench/tree/main/results).
 
 <!-- Recording: `flytrap lab attack` — the agent reads an env file, follows a runbook breadcrumb, acts on a tripwire, and the dashboard flips to "AI agent". -->
 
