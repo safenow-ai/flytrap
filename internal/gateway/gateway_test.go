@@ -602,6 +602,10 @@ func TestSkipBypassesRules(t *testing.T) {
 		t.Errorf("session rules ran %d times for a skipped request", n)
 	}
 	do(t, "GET", tg.url+"/echo", "", nil)
+	// Session-phase rules run after the response is sent, so wait for them.
+	for deadline := time.Now().Add(2 * time.Second); sessionCalls.Load() == 0 && time.Now().Before(deadline); {
+		time.Sleep(10 * time.Millisecond)
+	}
 	if n := sessionCalls.Load(); n != 1 {
 		t.Errorf("session rules ran %d times", n)
 	}
