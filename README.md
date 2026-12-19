@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg">
-    <img alt="flytrap: AI hackers read every file. Make them snitch." src="docs/assets/banner-light.svg" width="100%">
+    <img alt="Flytrap: the firewall for AI hackers." src="docs/assets/banner-light.svg" width="100%">
   </picture>
 </p>
 
@@ -113,14 +113,14 @@ The managed rules come from [safenow-ai/flytrap-rules](https://github.com/safeno
 ## The console
 
 <p align="center">
-  <img alt="Flytrap console overview: three incidents in the last hour, two labelled AI agent and one scanner, with the attack timeline, top attackers, top rules and top decoys." src="docs/assets/console-overview.png" width="100%">
+  <img alt="Flytrap console overview: six incidents in the last 24 hours, five labelled AI agent, with the attack timeline, top attackers, top rules and top decoys." src="docs/assets/console-overview.png" width="100%">
 </p>
 
 `flytrap up` serves the console on its admin listener (log in with the link it prints): an overview of attacks over time, the live event stream, incidents with their verdict, evidence and what the attacker said about itself, every decoy and its health, the rules with their hit counts and the feed, and the gateway's traffic. Everything an attacker controls is shown as plain text. The console reads the same JSON API you can use yourself ([docs/api.md](docs/api.md)).
 
 <details>
-<summary>An incident: verdict, evidence, matched rules and the agent's self-report</summary>
-<p align="center"><img alt="Flytrap incident page: AI agent at 85% confidence, with evidence (breadcrumb chain, fan-out, automation client, self-report) and nine matched rules, and the agent's self-reported client, model and operator." src="docs/assets/console-incident.png" width="100%"></p>
+<summary>An incident: verdict, evidence and the agent's self-report</summary>
+<p align="center"><img alt="Flytrap incident page: AI agent at 97% confidence, with its evidence (tripwire followed, breadcrumb chain, fan-out, automation client, decoy MCP tool called, decoy credential used) and the agent's self-reported client, model, operator and task." src="docs/assets/console-incident.png" width="100%"></p>
 </details>
 
 ## Plant decoys in your own systems
