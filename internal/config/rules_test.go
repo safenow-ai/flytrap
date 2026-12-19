@@ -25,7 +25,7 @@ func TestRulesConfig(t *testing.T) {
     url: https://rules.example.com/latest.json
     auto_update: false
     interval: 6h
-    public_keys: [dAFV0sULpvZzpWwjdKwtqNmksbpMH/SeLYycqX7ZTN0=]
+    public_keys: [6edJFLR8NDCFcPDzk1e+Zz1SbZuLT8isIIKkjHRx6WE=]
 `), 0o600)
 	c, err := Load()
 	if err != nil {

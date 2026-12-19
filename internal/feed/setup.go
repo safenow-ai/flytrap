@@ -17,7 +17,7 @@ import (
 // new key here, release flytrap, then switch the workflow's secret; remove the old key a release
 // later.
 var BuiltinKeys = []string{
-	"dAFV0sULpvZzpWwjdKwtqNmksbpMH/SeLYycqX7ZTN0=", // flytrap-rules feed key 1
+	"6edJFLR8NDCFcPDzk1e+Zz1SbZuLT8isIIKkjHRx6WE=", // flytrap-rules feed key 1
 }
 
 // TrustedKeys returns the built-in keys plus extra ones (rules.feed.public_keys).
