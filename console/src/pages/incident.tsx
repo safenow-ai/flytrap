@@ -1,7 +1,7 @@
 import { ArrowLeft, Crosshair, Hourglass, ListChecks, Route } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
-import { useIncident } from "@/api/queries";
+import { useIncident, useRules } from "@/api/queries";
 import type { Event } from "@/api/types";
 import { ActionBadge, Ago, ConfidenceBar, CopyButton, EmptyState, ErrorState, KV, LabelBadge, Mono, PageHeader, Panel, PanelSkeleton, Pill, SeverityBadge, Untrusted } from "@/components/bits";
 import { EventDrawer, EventSubject, KindBadge, RequestLine, SelfReportBlock } from "@/components/events";
@@ -51,6 +51,8 @@ function Timeline({ events, onOpen }: { events: Event[]; onOpen: (e: Event) => v
 export default function IncidentPage() {
   const { id = "" } = useParams();
   const q = useIncident(id);
+  const rulesQ = useRules();
+  const ruleNames = Object.fromEntries((rulesQ.data?.items ?? []).map((r) => [r.id, r.name]));
   const [selected, setSelected] = useState<Event | null>(null);
   const d = q.data;
 
@@ -126,7 +128,7 @@ export default function IncidentPage() {
           {v.evidence.length ? (
             <ul className="mt-5 divide-y rounded-lg border">
               {v.evidence.map((code) => {
-                const ev = evidenceText(code);
+                const ev = evidenceText(code, ruleNames);
                 return (
                   <li key={code} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-3.5 py-2.5 text-[13px]">
                     <span className="flex-1">{ev.text}</span>

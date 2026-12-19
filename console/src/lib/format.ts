@@ -184,8 +184,13 @@ const EVIDENCE_TEXT: Record<string, string> = {
  * value after the known prefix may come from the visitor (a user agent name), so callers render it
  * as text.
  */
-export function evidenceText(code: string): { text: string; value?: string } {
+export function evidenceText(code: string, ruleNames?: Record<string, string>): { text: string; value?: string } {
   if (EVIDENCE_TEXT[code]) return { text: EVIDENCE_TEXT[code] };
+  if (code.startsWith("rule:")) {
+    const id = code.slice(5);
+    const name = ruleNames?.[id];
+    return name ? { text: `Rule: ${name}`, value: id } : { text: "Rule", value: id };
+  }
   const parts = code.split(":");
   for (let n = parts.length - 1; n > 0; n--) {
     const key = parts.slice(0, n).join(":");

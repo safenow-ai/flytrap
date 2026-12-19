@@ -71,6 +71,8 @@ describe("labels", () => {
   it("words evidence codes and keeps their values apart", () => {
     expect(evidenceText("tripwire_followed")).toEqual({ text: "Followed an instruction only a machine would act on" });
     expect(evidenceText("fan_out:4")).toEqual({ text: "Touched many decoys", value: "4" });
+    expect(evidenceText("rule:FT-1201", { "FT-1201": "Probe for .env files" })).toEqual({ text: "Rule: Probe for .env files", value: "FT-1201" });
+    expect(evidenceText("rule:C-x")).toEqual({ text: "Rule", value: "C-x" });
     expect(evidenceText("client:agent_ua:claude")).toEqual({ text: "Agent framework user agent", value: "claude" });
     expect(evidenceText("brand_new_signal")).toEqual({ text: "brand new signal" });
   });
