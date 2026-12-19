@@ -1,0 +1,170 @@
+# Flytrap Helm chart. Docs: docs/deploy-kubernetes.md.
+#
+# What gets deployed:
+#   - the trap server (StatefulSet, 1 replica, SQLite on a PVC): decoy endpoints, the console and
+#     the admin API, the rules engine and feed
+#   - optionally the gateway, a reverse proxy in front of your app (Deployment), or a ConfigMap for
+#     running it as a sidecar in your app's pods
+#   - Services, optional Ingresses, optional ServiceMonitor
+
+image:
+  repository: ghcr.io/safenow-ai/flytrap
+  # Defaults to the chart's appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+# The admin token authenticates the console, the CLI and the gateways (FLYTRAP_TOKEN).
+adminToken:
+  # Use a Secret you manage (key: token). Recommended for GitOps.
+  existingSecret: ""
+  # Or set it here. Empty: the chart generates one on install and keeps it on upgrades.
+  value: ""
+
+trap:
+  # Base URL planted in every decoy: where an attacker who found a decoy credential goes. It must
+  # be reachable by them (your domain, usually through ingress.trap). Required.
+  publicURL: "http://flytrap.example.com"
+  # Believe X-Forwarded-For on the trap listener (set when ingress.trap is enabled).
+  trustProxyHeaders: false
+  # Decoy Postgres listener (database connection string decoys).
+  postgres:
+    enabled: true
+    # Host and port planted in connection strings (default: the trap's public host, port 5433).
+    publicHost: ""
+    publicPort: 5433
+  retentionDays: 90
+
+  service:
+    # The trap listener (and the decoy Postgres port). LoadBalancer if decoys should be reachable
+    # without an ingress.
+    type: ClusterIP
+    port: 7071
+    postgresPort: 5433
+    annotations: {}
+  # The admin listener: console, /api, /api/v1, /metrics. Cluster-internal only; reach the console
+  # with `kubectl port-forward svc/<release>-flytrap-admin 7070`.
+  adminService:
+    port: 7070
+    annotations: {}
+
+  persistence:
+    enabled: true
+    size: 2Gi
+    storageClass: ""
+    accessModes: [ReadWriteOnce]
+    annotations: {}
+
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {memory: 512Mi}
+  podAnnotations: {}
+  podLabels: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  extraEnv: []
+
+# Flytrap configuration (docs/configuration.md, docs/rules.md). The chart renders listeners, the
+# public URL and the Postgres listener; anything under `values` is merged over that, e.g.
+#   values:
+#     alerts:
+#       slack: {webhook_url: https://hooks.slack.com/services/...}
+#     rules:
+#       mode: log
+config:
+  values: {}
+  # Store the rendered config in a Secret instead of a ConfigMap (when it holds webhook URLs,
+  # SMTP passwords or API keys).
+  asSecret: false
+  # Or use your own ConfigMap / Secret with a config.yaml key (the chart renders none then).
+  existingConfigMap: ""
+  existingSecret: ""
+
+gateway:
+  enabled: false
+  # deployment: the chart runs the gateway as its own Deployment + Service; point your Ingress (or
+  #   ingress.gateway) at it and set `upstream` to your app's Service.
+  # sidecar: the chart renders only the gateway config; add the gateway container to your app's
+  #   pods (docs/deploy-kubernetes.md has the snippet) and point your app's Service at its port.
+  mode: deployment
+  # Your app, e.g. http://shop.default.svc.cluster.local:80. In sidecar mode: http://127.0.0.1:<app port>.
+  upstream: ""
+  # Host-based routes: [{host: api.example.com, upstream: http://api:8080}].
+  routes: []
+  # Proxies whose X-Forwarded-For the gateway believes: your ingress controller's pod CIDR or
+  # load balancer addresses. Requests from anything else get their forwarding headers replaced.
+  trustedProxies: []
+  # Extra `gateway:` settings merged into the rendered config (docs/gateway.md), e.g.
+  #   claim_paths: ["/admin/*"]
+  #   breadcrumbs: {robots: true, html: false}
+  #   max_body_bytes: 104857600
+  config: {}
+  # `rules:` section for the gateways (mode, overrides, feed). Console overrides made on the trap
+  # server apply to every gateway regardless.
+  rules: {}
+  replicaCount: 2
+  port: 8080
+  metricsPort: 9091
+  service:
+    type: ClusterIP
+    port: 80
+    annotations: {}
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {memory: 256Mi}
+  podAnnotations: {}
+  podLabels: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  extraEnv: []
+
+ingress:
+  # Routes your public hostname to the gateway (which forwards to your app).
+  gateway:
+    enabled: false
+    className: ""
+    annotations: {}
+    hosts:
+      - host: shop.example.com
+        paths: [{path: /, pathType: Prefix}]
+    tls: []
+  # Exposes the trap listener at trap.publicURL's host, so planted decoy URLs resolve.
+  trap:
+    enabled: false
+    className: ""
+    annotations: {}
+    hosts:
+      - host: flytrap.example.com
+        paths: [{path: /, pathType: Prefix}]
+    tls: []
+
+# Prometheus Operator ServiceMonitor for the trap's and the gateways' /metrics.
+serviceMonitor:
+  enabled: false
+  interval: 30s
+  scrapeTimeout: 10s
+  labels: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile: {type: RuntimeDefault}
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities: {drop: [ALL]}
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}

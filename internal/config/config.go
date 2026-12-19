@@ -120,6 +120,12 @@ type Config struct {
 		APIKey   string `yaml:"api_key"`
 	} `yaml:"tailor"`
 
+	// Gateway is the inline reverse proxy (see gateway.go and docs/gateway.md).
+	Gateway Gateway `yaml:"gateway"`
+
+	// Rules is the rules engine and the managed rules feed (see rules.go and docs/rules.md).
+	Rules Rules `yaml:"rules"`
+
 	// RetentionDays deletes events and incidents older than this. Source IPs can be personal data.
 	RetentionDays int `yaml:"retention_days"`
 }
@@ -168,6 +174,8 @@ func Default() *Config {
 	c.Respond.MaxPerHour = 30
 	c.Respond.Script.Timeout = Duration{15 * time.Second}
 	c.RetentionDays = 90
+	defaultGateway(&c.Gateway)
+	defaultRules(&c.Rules)
 	return c
 }
 

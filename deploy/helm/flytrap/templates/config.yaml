@@ -1,0 +1,19 @@
+{{- if not (or .Values.config.existingConfigMap .Values.config.existingSecret) }}
+apiVersion: v1
+{{- if .Values.config.asSecret }}
+kind: Secret
+{{- else }}
+kind: ConfigMap
+{{- end }}
+metadata:
+  name: {{ include "flytrap.fullname" . }}-config
+  labels: {{- include "flytrap.labels" . | nindent 4 }}
+{{- if .Values.config.asSecret }}
+type: Opaque
+stringData:
+{{- else }}
+data:
+{{- end }}
+  config.yaml: |
+    {{- include "flytrap.config" . | nindent 4 }}
+{{- end }}

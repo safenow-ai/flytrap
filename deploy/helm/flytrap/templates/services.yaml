@@ -1,0 +1,58 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "flytrap.fullname" . }}-headless
+  labels:
+    {{- include "flytrap.labels" . | nindent 4 }}
+    app.kubernetes.io/component: trap
+spec:
+  clusterIP: None
+  selector: {{- include "flytrap.trapSelector" . | nindent 4 }}
+  ports:
+    - name: admin
+      port: 7070
+      targetPort: admin
+---
+# The trap listener: decoy URLs, the fake API and MCP decoy, the tarpit (and the decoy Postgres).
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "flytrap.fullname" . }}
+  labels:
+    {{- include "flytrap.labels" . | nindent 4 }}
+    app.kubernetes.io/component: trap
+  {{- with .Values.trap.service.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.trap.service.type }}
+  selector: {{- include "flytrap.trapSelector" . | nindent 4 }}
+  ports:
+    - name: trap
+      port: {{ .Values.trap.service.port }}
+      targetPort: trap
+    {{- if .Values.trap.postgres.enabled }}
+    - name: postgres
+      port: {{ .Values.trap.service.postgresPort }}
+      targetPort: postgres
+    {{- end }}
+---
+# The admin listener: console, admin API, metrics. Keep it inside the cluster.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "flytrap.fullname" . }}-admin
+  labels:
+    {{- include "flytrap.labels" . | nindent 4 }}
+    app.kubernetes.io/component: trap
+    flytrap.safenow.ai/metrics: "true"
+  {{- with .Values.trap.adminService.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: ClusterIP
+  selector: {{- include "flytrap.trapSelector" . | nindent 4 }}
+  ports:
+    - name: admin
+      port: {{ .Values.trap.adminService.port }}
+      targetPort: admin

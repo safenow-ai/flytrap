@@ -1,0 +1,62 @@
+# Flytrap 0.3 demo: the gateway in front of a small app, reporting to the trap server.
+#
+#   cd deploy/compose
+#   echo "FLYTRAP_TOKEN=$(openssl rand -hex 24)" > .env
+#   docker compose up --build
+#
+#   app through the gateway   http://localhost:8080
+#   console                   http://localhost:7070/login?token=<FLYTRAP_TOKEN>
+#   trap (decoys point here)  http://localhost:7071
+#
+# Try it: curl localhost:8080/ (the app), curl localhost:8080/.env (the app has none, so the
+# gateway answers with a decoy and the console shows the touch), then use a credential from it.
+name: flytrap-demo
+
+services:
+  # The app you protect. Anything that speaks HTTP; here nginx with one static page.
+  app:
+    image: nginx:1.27-alpine
+    volumes:
+      - ./app:/usr/share/nginx/html:ro
+    restart: unless-stopped
+
+  # Trap server + console + rules engine. SQLite lives in the flytrap-data volume.
+  flytrap:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+    image: flytrap:local
+    command: ["up"]
+    environment:
+      FLYTRAP_TOKEN: ${FLYTRAP_TOKEN:?set FLYTRAP_TOKEN in deploy/compose/.env}
+      FLYTRAP_CONFIG: /etc/flytrap/config.yaml
+    volumes:
+      - flytrap-data:/data
+      - ./flytrap.yaml:/etc/flytrap/config.yaml:ro
+    ports:
+      - "127.0.0.1:7070:7070" # console and admin API: keep it private
+      - "7071:7071"           # trap: decoys point here
+      - "5433:5433"           # decoy Postgres listener
+    restart: unless-stopped
+
+  # The gateway: the only thing clients talk to. It forwards to the app, answers with decoys where
+  # the app has nothing (404), runs the rules, and reports to the trap server.
+  gateway:
+    image: flytrap:local
+    depends_on: [flytrap, app]
+    command: ["gateway", "--upstream", "http://app:80", "--listen", "0.0.0.0:8080",
+              "--admin-listen", "0.0.0.0:9091", "--server", "http://flytrap:7070"]
+    environment:
+      FLYTRAP_TOKEN: ${FLYTRAP_TOKEN:?set FLYTRAP_TOKEN in deploy/compose/.env}
+      FLYTRAP_CONFIG: /etc/flytrap/gateway.yaml
+    volumes:
+      - ./gateway.yaml:/etc/flytrap/gateway.yaml:ro
+      - gateway-data:/data
+    ports:
+      - "8080:8080"
+      - "127.0.0.1:9091:9091" # /metrics, /healthz, /readyz
+    restart: unless-stopped
+
+volumes:
+  flytrap-data:
+  gateway-data:

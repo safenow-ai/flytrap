@@ -1,0 +1,423 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource-variable/archivo/wdth.css";
+@import "@fontsource-variable/jetbrains-mono";
+
+/*
+ * Flytrap console theme. The tokens are copied from the SafeNow platform theme
+ * (safenow-ai/src/app/globals.css): white surfaces, zinc grays, near-black ink, a dark navigation
+ * rail, and colour reserved for meaning (severity, verdict, status). Keep them in sync by hand.
+ */
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-sans: "Archivo Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-canvas: var(--canvas);
+  --color-subtle: var(--subtle);
+  --color-brand: var(--brand);
+  --color-rail: var(--rail);
+  --color-rail-foreground: var(--rail-foreground);
+  --color-rail-muted: var(--rail-muted);
+  --color-rail-hover: var(--rail-hover);
+  --color-rail-active: var(--rail-active);
+  --color-rail-line: var(--rail-line);
+
+  --color-sev-critical: var(--sev-critical);
+  --color-sev-high: var(--sev-high);
+  --color-sev-medium: var(--sev-medium);
+  --color-sev-low: var(--sev-low);
+  --color-sev-info: var(--sev-info);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+
+
+  --color-line-strong: var(--line-strong);
+  --color-faint: var(--faint);
+  --color-text-2: var(--text-2);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+:root {
+  --radius: 0.5rem;
+
+  --canvas: #f6f6f7;
+  --background: #ffffff;
+  --foreground: #09090b;
+  --subtle: #fafafa;
+  --card: #ffffff;
+  --card-foreground: #09090b;
+  --popover: #ffffff;
+  --popover-foreground: #09090b;
+  --primary: #18181b;
+  --primary-foreground: #fafafa;
+  --secondary: #f4f4f5;
+  --secondary-foreground: #18181b;
+  --muted: #f4f4f5;
+  --muted-foreground: #71717a;
+  --accent: #f4f4f5;
+  --accent-foreground: #18181b;
+  --destructive: #dc2626;
+  --border: #e7e7ea;
+  --input: #e4e4e7;
+  --ring: #a1a1aa;
+  --brand: #ff4b1f;
+
+  /* The sidebar: the ink of the safenow.ai landing page, in both themes */
+  --rail: #0b0b0d;
+  --rail-foreground: #f4f4f5;
+  --rail-muted: #a1a1aa;
+  --rail-hover: rgba(255, 255, 255, 0.06);
+  --rail-active: rgba(255, 255, 255, 0.1);
+  --rail-line: rgba(255, 255, 255, 0.09);
+
+  --sev-critical: #dc2626;
+  --sev-high: #ea580c;
+  --sev-medium: #d97706;
+  --sev-low: #2563eb;
+  --sev-info: #71717a;
+  --ok: #16a34a;
+  --warn: #d97706;
+
+  --line-strong: #d4d4d8;
+  --faint: #a1a1aa;
+  --text-2: #3f3f46;
+  --tint-50: #fafafa;
+  --tint-100: #f4f4f5;
+  --tint-200: #e4e4e7;
+  --tint-300: #d4d4d8;
+  --tint-400: #a1a1aa;
+  --tint-500: #52525b;
+  --signal-ink: #d93a12;
+  --pass: #15803d;
+  --partial: #a16207;
+  --weak: #c2410c;
+  --fail: #dc2626;
+  --info: #2563eb;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.03);
+  --shadow-raised: 0 1px 2px rgba(0, 0, 0, 0.05), 0 4px 16px -4px rgba(0, 0, 0, 0.09);
+  --shadow-pop: 0 2px 4px rgba(0, 0, 0, 0.05), 0 12px 32px -8px rgba(0, 0, 0, 0.2);
+  --shadow-button: 0 1px 2px rgba(0, 0, 0, 0.12);
+
+  --chart-1: var(--sev-critical);
+  --chart-2: var(--sev-high);
+  --chart-3: var(--sev-medium);
+  --chart-4: var(--sev-low);
+  --chart-5: var(--sev-info);
+}
+
+.dark {
+  --canvas: #09090b;
+  --background: #0f0f11;
+  --foreground: #fafafa;
+  --subtle: #141416;
+  --card: #0f0f11;
+  --card-foreground: #fafafa;
+  --popover: #141416;
+  --popover-foreground: #fafafa;
+  --primary: #fafafa;
+  --primary-foreground: #18181b;
+  --secondary: #1c1c1f;
+  --secondary-foreground: #fafafa;
+  --muted: #1c1c1f;
+  --muted-foreground: #a1a1aa;
+  --accent: #1f1f23;
+  --accent-foreground: #fafafa;
+  --destructive: #ef4444;
+  --border: #26262b;
+  --input: #2e2e33;
+  --ring: #52525b;
+
+  --sev-critical: #f87171;
+  --sev-high: #fb923c;
+  --sev-medium: #fbbf24;
+  --sev-low: #60a5fa;
+  --sev-info: #a1a1aa;
+  --ok: #4ade80;
+  --warn: #fbbf24;
+
+  --line-strong: #3f3f46;
+  --faint: #71717a;
+  --text-2: #d4d4d8;
+  --tint-50: #18181b;
+  --tint-100: #1f1f23;
+  --tint-200: #2e2e33;
+  --tint-300: #3f3f46;
+  --tint-400: #71717a;
+  --tint-500: #a1a1aa;
+  --signal-ink: #ff7a59;
+  --pass: #4ade80;
+  --partial: #fbbf24;
+  --weak: #fb923c;
+  --fail: #f87171;
+  --info: #60a5fa;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    background: var(--canvas);
+  }
+  body {
+    @apply bg-canvas text-foreground;
+    font-family: var(--font-sans);
+    font-feature-settings: "ss01", "cv11";
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--foreground) 14%, transparent);
+  }
+}
+
+/* Small quiet label: stat names, field names, section titles. Plain sans, sentence case: mono is kept for IDs and code. */
+.label {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+/*
+ * Page head: the title (and the tabs under it) sit on a white band that runs the full width of the
+ * content column, up to the top bar; everything below sits on the canvas, in white cards.
+ * `.page-col` is the content column of a shell (customer app, console); `.page-head` any page's title
+ * block (PageHeader in components/app/bits.tsx and agents/components/ui.tsx, plus the few hand-built ones).
+ * The band is painted behind the page (z-index -1 inside the column's own stacking context), so a back
+ * link or a banner above the title shows on it too. Only the band (::before) goes behind: a z-index on
+ * .page-head itself would put its buttons and links under <main>, where they can't be clicked.
+ */
+.page-col {
+  isolation: isolate;
+  background: var(--canvas);
+  overflow-x: clip;
+}
+.page-head {
+  position: relative;
+  padding-bottom: 1.5rem;
+  margin-bottom: 1.75rem;
+}
+.page-head::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: -100rem;
+  bottom: 0;
+  left: -100vw;
+  right: -100vw;
+  background: var(--background);
+  border-bottom: 1px solid var(--border);
+}
+/* Tabs right under the title belong to the same band: it runs on behind them (a tab row is 2.75rem tall) */
+.page-head:has(+ .page-tabs) {
+  padding-bottom: 0.75rem;
+  margin-bottom: 0;
+}
+.page-head:has(+ .page-tabs)::before {
+  bottom: -2.75rem;
+}
+.page-title {
+  font-size: 28px;
+  line-height: 1.15;
+  font-weight: 650;
+  letter-spacing: -0.028em;
+}
+@media (max-width: 640px) {
+  .page-title {
+    font-size: 24px;
+  }
+}
+
+/* A page's sections, as underlined tabs. Each tab is a link or a button; the current one has aria-current or data-active. */
+.page-tabs {
+  display: flex;
+  gap: 1.75rem;
+  margin-bottom: 1.75rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+/* Not under a title: a plain underlined row inside the page */
+:not(.page-head) + .page-tabs,
+.page-tabs:first-child {
+  box-shadow: inset 0 -1px 0 var(--border);
+}
+.page-tab {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2.75rem;
+  font-size: 14.5px;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+  border-bottom: 2px solid transparent;
+  transition: color 0.15s;
+  outline: none;
+}
+.page-tab:hover {
+  color: var(--foreground);
+}
+.page-tab:focus-visible {
+  color: var(--foreground);
+  border-bottom-color: var(--ring);
+}
+.page-tab[aria-current="page"],
+.page-tab[data-active="true"] {
+  color: var(--foreground);
+  font-weight: 550;
+  border-bottom-color: var(--foreground);
+}
+/* A count next to a tab's name */
+.page-tab-count {
+  font-variant-numeric: tabular-nums;
+  border-radius: 9999px;
+  padding: 0 0.4rem;
+  font-size: 11.5px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  background: color-mix(in oklab, var(--foreground) 7%, transparent);
+}
+
+/* The top bar joins the page head's band; its bottom line appears once the page scrolls under it */
+.page-col:has(.page-head) > .page-bar {
+  border-bottom-color: transparent;
+}
+@supports (animation-timeline: scroll()) {
+  .page-col:has(.page-head) > .page-bar {
+    animation: page-bar-line linear both;
+    animation-timeline: scroll(root);
+    animation-range: 0 3rem;
+  }
+}
+@supports not (animation-timeline: scroll()) {
+  .page-col:has(.page-head) > .page-bar {
+    border-bottom-color: var(--border);
+  }
+}
+@keyframes page-bar-line {
+  from {
+    border-bottom-color: transparent;
+  }
+  to {
+    border-bottom-color: var(--border);
+  }
+}
+@media print {
+  .page-col {
+    background: transparent;
+  }
+  .page-head::before {
+    display: none;
+  }
+}
+
+/* The wordmark, as in the safenow.ai header */
+.wordmark {
+  font-family: var(--font-sans);
+  font-weight: 640;
+  font-stretch: 125%;
+  letter-spacing: -0.035em;
+  line-height: 1;
+}
+.wordmark em {
+  font-style: normal;
+  opacity: 0.45;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes pulse-dot {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+.animate-pulse-dot {
+  animation: pulse-dot 1.4s ease-in-out infinite;
+}
+
+@keyframes stripes {
+  to {
+    background-position: 24px 0;
+  }
+}
+.progress-stripes {
+  background-image: linear-gradient(45deg, rgba(255, 255, 255, 0.22) 25%, transparent 25%, transparent 50%, rgba(255, 255, 255, 0.22) 50%, rgba(255, 255, 255, 0.22) 75%, transparent 75%);
+  background-size: 24px 24px;
+  animation: stripes 0.9s linear infinite;
+}
+
+.bg-grid {
+  background-image:
+    linear-gradient(to right, color-mix(in oklab, var(--foreground) 5%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in oklab, var(--foreground) 5%, transparent) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+/* Long-form text the customer agreed to (ROE, NDA) and finding narratives */
+.prose-plain {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.scrollbar-thin::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  border-radius: 8px;
+}
+.scrollbar-thin::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* The sidebar's own scrollbar: only visible while scrolling a long menu */
+.scrollbar-rail {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+}
+
+/* Attacker-controlled strings (paths, user agents, self-reports): one line, broken anywhere, never wrapped in markup */
+.untrusted {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}

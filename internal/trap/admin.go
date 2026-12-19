@@ -39,7 +39,7 @@ func (s *Server) adminHandler() http.Handler {
 
 	mux := http.NewServeMux()
 	mux.Handle("/api/", s.requireToken(api))
-	s.dashboardRoutes(mux)
+	s.consoleRoutes(mux)
 	return mux
 }
 

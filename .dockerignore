@@ -3,3 +3,4 @@
 dist
 *.db
 *.jsonl
+console/node_modules

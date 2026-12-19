@@ -480,11 +480,13 @@ func TestEveryDecoyFiresAttributedEvent(t *testing.T) {
 	}
 }
 
-func TestDashboardAndAdminAuth(t *testing.T) {
+func TestConsoleAndAdminAuth(t *testing.T) {
 	rg := newRange(t, nil, nil)
 	base := rg.Client.Base
-	// SSE first, so we see the next incident arrive.
-	sse, err := http.Get(base + "/events")
+	// The live stream first, so we see the next incident arrive.
+	req, _ := http.NewRequest(http.MethodGet, base+"/api/v1/stream?types=incident", nil)
+	req.Header.Set("Authorization", "Bearer "+rg.Client.Token)
+	sse, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -502,19 +504,17 @@ func TestDashboardAndAdminAuth(t *testing.T) {
 	}
 	select {
 	case l := <-waitData(lines):
-		if l != "data: "+res.IncidentID {
+		if !strings.Contains(l, `"id":"`+res.IncidentID+`"`) {
 			t.Errorf("sse = %q", l)
 		}
 	case <-time.After(3 * time.Second):
 		t.Error("no SSE event")
 	}
-	for _, p := range []string{"/", "/partials/incidents", "/incidents/" + res.IncidentID, "/decoys", "/health", "/static/htmx.min.js"} {
+	// The console SPA answers every client-side route with index.html.
+	for _, p := range []string{"/", "/incidents/" + res.IncidentID, "/decoys", "/settings"} {
 		code, body := get(t, base+p, nil)
-		if code != 200 {
+		if code != 200 || !strings.Contains(body, "<html") {
 			t.Errorf("%s: %d %.200s", p, code, body)
-		}
-		if p == "/partials/incidents" && !strings.Contains(body, res.IncidentID) {
-			t.Errorf("timeline misses the test incident")
 		}
 	}
 	if code, _ := get(t, base+"/api/status", nil); code != 401 {
@@ -522,6 +522,9 @@ func TestDashboardAndAdminAuth(t *testing.T) {
 	}
 	if code, _ := get(t, base+"/api/status", map[string]string{"Authorization": "Bearer wrong"}); code != 401 {
 		t.Errorf("admin API with a wrong token: %d", code)
+	}
+	if code, _ := get(t, base+"/api/v1/incidents", nil); code != 401 {
+		t.Errorf("console API without auth: %d", code)
 	}
 	st, err := rg.Client.Status()
 	if err != nil {

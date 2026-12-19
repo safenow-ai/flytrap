@@ -1,0 +1,126 @@
+{{- if .Values.gateway.enabled }}
+{{- if not (or .Values.gateway.upstream .Values.gateway.routes) }}
+{{- fail "gateway.enabled needs gateway.upstream (your app's URL) or gateway.routes" }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "flytrap.fullname" . }}-gateway
+  labels:
+    {{- include "flytrap.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+data:
+  gateway.yaml: |
+    {{- include "flytrap.gatewayConfig" . | nindent 4 }}
+{{- if eq .Values.gateway.mode "deployment" }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "flytrap.fullname" . }}-gateway
+  labels:
+    {{- include "flytrap.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  replicas: {{ .Values.gateway.replicaCount }}
+  selector:
+    matchLabels: {{- include "flytrap.gatewaySelector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "flytrap.labels" . | nindent 8 }}
+        app.kubernetes.io/component: gateway
+        {{- with .Values.gateway.podLabels }}{{ toYaml . | nindent 8 }}{{ end }}
+      annotations:
+        checksum/config: {{ include "flytrap.gatewayConfig" . | sha256sum }}
+        {{- with .Values.gateway.podAnnotations }}{{ toYaml . | nindent 8 }}{{ end }}
+    spec:
+      serviceAccountName: {{ include "flytrap.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext: {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: gateway
+          image: {{ include "flytrap.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["gateway"]
+          env:
+            {{- include "flytrap.gatewayEnv" . | nindent 12 }}
+            {{- with .Values.gateway.extraEnv }}{{ toYaml . | nindent 12 }}{{ end }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.gateway.port }}
+            - name: metrics
+              containerPort: {{ .Values.gateway.metricsPort }}
+          readinessProbe:
+            httpGet: {path: /readyz, port: metrics}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: metrics}
+            initialDelaySeconds: 5
+            periodSeconds: 20
+          resources: {{- toYaml .Values.gateway.resources | nindent 12 }}
+          securityContext: {{- toYaml .Values.securityContext | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/flytrap
+              readOnly: true
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "flytrap.fullname" . }}-gateway
+        - name: data
+          emptyDir: {}
+      {{- with .Values.gateway.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.gateway.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.gateway.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "flytrap.fullname" . }}-gateway
+  labels:
+    {{- include "flytrap.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+    flytrap.safenow.ai/metrics: "true"
+  {{- with .Values.gateway.service.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.gateway.service.type }}
+  selector: {{- include "flytrap.gatewaySelector" . | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.gateway.service.port }}
+      targetPort: http
+    - name: metrics
+      port: {{ .Values.gateway.metricsPort }}
+      targetPort: metrics
+{{- if .Values.gateway.podDisruptionBudget.enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "flytrap.fullname" . }}-gateway
+  labels:
+    {{- include "flytrap.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gateway
+spec:
+  minAvailable: {{ .Values.gateway.podDisruptionBudget.minAvailable }}
+  selector:
+    matchLabels: {{- include "flytrap.gatewaySelector" . | nindent 6 }}
+{{- end }}
+{{- else if ne .Values.gateway.mode "sidecar" }}
+{{- fail "gateway.mode must be deployment or sidecar" }}
+{{- end }}
+{{- end }}

@@ -67,6 +67,8 @@ type Server struct {
 	stateMu              sync.Mutex
 	wg                   sync.WaitGroup
 	closing              chan struct{}
+
+	v1 *apiV1 // console API, SPA, metrics (apiv1*.go)
 }
 
 // New prepares a server. Call Start to listen.
@@ -121,6 +123,10 @@ func New(cfg *config.Config, st *store.Store, adminToken string) (*Server, error
 	if err := s.reloadIndex(); err != nil {
 		return nil, err
 	}
+	if err := st.MigrateAPI(); err != nil {
+		return nil, err
+	}
+	s.v1 = newAPIV1(s)
 	return s, nil
 }
 
@@ -232,6 +238,7 @@ func (s *Server) Record(e model.Event) (*model.Incident, error) {
 		return inc, err
 	}
 	s.hub.publish(inc.ID)
+	s.v1.published(e, inc)
 	// Requests that touched no decoy (internet background noise on an exposed trap) are kept for
 	// the dashboard and the verdict, but only a decoy touch pages anyone or triggers a response.
 	if !inc.Test && len(inc.DecoyIDs) > 0 {
@@ -448,6 +455,9 @@ func (s *Server) Start() error {
 	}
 	s.wg.Add(1)
 	go func() { defer s.wg.Done(); s.housekeeping() }()
+	s.wg.Add(1)
+	go func() { defer s.wg.Done(); s.v1.janitor() }()
+	s.v1.ready.Store(true)
 	return nil
 }
 
@@ -478,6 +488,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		close(s.closing)
 	}
 	s.hub.close()
+	s.v1.close()
 	var errs []error
 	if s.trapSrv != nil {
 		errs = append(errs, s.trapSrv.Shutdown(ctx))

@@ -66,3 +66,25 @@ tailor:                           # optional LLM pass for `flytrap plant --tailo
   api_key: ""                     # or ANTHROPIC_API_KEY / OPENAI_API_KEY
 
 retention_days: 90
+
+# gateway:                          # put Flytrap in front of an app (docs/gateway.md); `flytrap up` runs it when set
+#   listen: 0.0.0.0:8080
+#   upstream: http://127.0.0.1:3000 # your app
+#   routes: []                      # [{host: api.example.com, upstream: http://127.0.0.1:4000}]
+#   trusted_proxies: []             # load balancers whose X-Forwarded-For is believed
+#   max_body_bytes: 33554432
+#   claim_paths: []                 # decoy paths answered without asking the app (only paths it doesn't serve)
+#   breadcrumbs: {robots: true, html: false}
+#   admin_listen: 127.0.0.1:9091    # standalone `flytrap gateway`: /metrics, /healthz, /readyz
+
+# rules:                            # rules engine and managed rules feed (docs/rules.md)
+#   mode: enforce                   # enforce: each rule's own mode applies | log: every rule simulate-only
+#   custom_dir: ""                  # default $FLYTRAP_HOME/rules/custom
+#   overrides:                      # by rule ID; console overrides (in the database) win over these
+#     FT-1203: {mode: enforce}
+#     FT-1106: {enabled: false}
+#   feed:
+#     url: https://github.com/safenow-ai/flytrap-rules/releases/latest/download/latest.json
+#     auto_update: true             # `flytrap up` checks once per interval, with jitter
+#     interval: 24h
+#     public_keys: []               # extra trusted ed25519 keys (base64), e.g. an enterprise feed

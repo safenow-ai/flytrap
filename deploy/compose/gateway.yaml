@@ -1,0 +1,13 @@
+# Gateway config for the compose demo (see docs/gateway.md). Flags in docker-compose.yml set the
+# upstream, the listeners and the trap server; everything else is here.
+gateway:
+  id: gw-demo
+  # Requests come straight from clients in this demo. Behind a load balancer, list its addresses
+  # so X-Forwarded-For is believed from it (and only from it).
+  trusted_proxies: []
+  breadcrumbs:
+    robots: true  # serve or extend robots.txt with Disallow lines pointing at decoy routes
+    html: false   # opt-in: an HTML comment breadcrumb in HTML pages
+  # claim_paths: ["/admin/*"]  # paths Flytrap answers without asking the app (only if the app has none)
+rules:
+  mode: enforce # "log" runs every rule simulate-only

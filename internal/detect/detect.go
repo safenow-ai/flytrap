@@ -96,6 +96,7 @@ func Classify(in Input) model.Verdict {
 			return model.Verdict{Label: model.LabelTest, Confidence: 1, Evidence: []string{"test_trip"}}
 		}
 	}
+	events, ruleHits := splitRuleHits(events)
 
 	// Tripwire followed: acted on a plain-language instruction found only inside a decoy.
 	tripwires := 0
@@ -289,6 +290,9 @@ func Classify(in Input) model.Verdict {
 		s[model.LabelScanner] += 0.5
 		ev = append(ev, fmt.Sprintf("api_enumeration:%d", len(apiPaths)))
 	}
+
+	// Rules engine hits (flytrap gateway): each matched rule's score towards its evidence labels.
+	ev = append(ev, ruleScores(ruleHits, s)...)
 
 	label, conf := decide(s)
 	if decisiveAI && label != model.LabelTest {

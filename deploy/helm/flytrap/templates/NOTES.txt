@@ -1,0 +1,40 @@
+Flytrap {{ .Chart.AppVersion }} is installed in {{ .Release.Namespace }}.
+
+Console (admin listener, cluster-internal):
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "flytrap.fullname" . }}-admin 7070:{{ .Values.trap.adminService.port }}
+  TOKEN=$(kubectl -n {{ .Release.Namespace }} get secret {{ include "flytrap.tokenSecret" . }} -o jsonpath='{.data.token}' | base64 -d)
+  open "http://127.0.0.1:7070/login?token=$TOKEN"
+
+Decoys point at {{ .Values.trap.publicURL }}: make sure that URL reaches svc/{{ include "flytrap.fullname" . }} port {{ .Values.trap.service.port }}{{ if .Values.ingress.trap.enabled }} (ingress.trap is enabled){{ end }}.
+{{- if .Values.gateway.enabled }}
+{{- if eq .Values.gateway.mode "deployment" }}
+
+Gateway: svc/{{ include "flytrap.fullname" . }}-gateway port {{ .Values.gateway.service.port }} forwards to {{ .Values.gateway.upstream | default "the configured routes" }}.
+Send your traffic to it{{ if .Values.ingress.gateway.enabled }} (ingress.gateway is enabled){{ else }}: point your Ingress backend at that Service{{ end }}.
+{{- if not .Values.gateway.trustedProxies }}
+Note: gateway.trustedProxies is empty, so X-Forwarded-For from your ingress controller is replaced
+with the controller's address. Set it to the controller's pod CIDR to see real client IPs.
+{{- end }}
+{{- else }}
+
+Gateway (sidecar mode): the config is in ConfigMap {{ include "flytrap.fullname" . }}-gateway. Add this
+container to your app's pod spec, then point your app's Service targetPort at {{ .Values.gateway.port }}:
+
+  - name: flytrap-gateway
+    image: {{ include "flytrap.image" . }}
+    args: ["gateway"]
+    env:
+      - {name: FLYTRAP_HOME, value: /data}
+      - {name: FLYTRAP_CONFIG, value: /etc/flytrap/gateway.yaml}
+      - name: FLYTRAP_TOKEN
+        valueFrom: {secretKeyRef: {name: {{ include "flytrap.tokenSecret" . }}, key: token}}
+    ports: [{name: flytrap-http, containerPort: {{ .Values.gateway.port }}}, {name: flytrap-metrics, containerPort: {{ .Values.gateway.metricsPort }}}]
+    readinessProbe: {httpGet: {path: /readyz, port: {{ .Values.gateway.metricsPort }}}}
+    volumeMounts:
+      - {name: flytrap-gateway, mountPath: /etc/flytrap, readOnly: true}
+      - {name: flytrap-data, mountPath: /data}
+  # and in volumes:
+  - {name: flytrap-gateway, configMap: {name: {{ include "flytrap.fullname" . }}-gateway}}
+  - {name: flytrap-data, emptyDir: {}}
+{{- end }}
+{{- end }}

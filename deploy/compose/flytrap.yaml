@@ -1,0 +1,14 @@
+# Trap server config for the compose demo (see docs/configuration.md).
+dashboard:
+  listen: 0.0.0.0:7070 # published on 127.0.0.1 only (docker-compose.yml)
+trap:
+  listen: 0.0.0.0:7071
+  # Decoys point here. Use an address the attacker can reach: your domain in production.
+  public_url: http://localhost:7071
+postgres:
+  enabled: true
+  listen: 0.0.0.0:5433
+  public_host: localhost
+  public_port: 5433
+# alerts:
+#   slack: {webhook_url: https://hooks.slack.com/services/...}

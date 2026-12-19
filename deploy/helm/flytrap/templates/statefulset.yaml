@@ -1,0 +1,111 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "flytrap.fullname" . }}
+  labels:
+    {{- include "flytrap.labels" . | nindent 4 }}
+    app.kubernetes.io/component: trap
+spec:
+  # One replica: the trap server keeps its state in one SQLite file. Scale the gateway instead.
+  replicas: 1
+  serviceName: {{ include "flytrap.fullname" . }}-headless
+  selector:
+    matchLabels: {{- include "flytrap.trapSelector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "flytrap.labels" . | nindent 8 }}
+        app.kubernetes.io/component: trap
+        {{- with .Values.trap.podLabels }}{{ toYaml . | nindent 8 }}{{ end }}
+      annotations:
+        checksum/config: {{ include "flytrap.config" . | sha256sum }}
+        {{- with .Values.trap.podAnnotations }}{{ toYaml . | nindent 8 }}{{ end }}
+    spec:
+      serviceAccountName: {{ include "flytrap.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext: {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: flytrap
+          image: {{ include "flytrap.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["up"]
+          env:
+            - name: FLYTRAP_HOME
+              value: /data
+            - name: FLYTRAP_CONFIG
+              value: /etc/flytrap/config.yaml
+            - name: FLYTRAP_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "flytrap.tokenSecret" . }}
+                  key: token
+            {{- with .Values.trap.extraEnv }}{{ toYaml . | nindent 12 }}{{ end }}
+          ports:
+            - name: admin
+              containerPort: 7070
+            - name: trap
+              containerPort: 7071
+            {{- if .Values.trap.postgres.enabled }}
+            - name: postgres
+              containerPort: 5433
+            {{- end }}
+          readinessProbe:
+            httpGet: {path: /readyz, port: admin}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: admin}
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources: {{- toYaml .Values.trap.resources | nindent 12 }}
+          securityContext: {{- toYaml .Values.securityContext | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: config
+              mountPath: /etc/flytrap
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          {{- if or .Values.config.existingSecret .Values.config.asSecret }}
+          secret:
+            secretName: {{ default (printf "%s-config" (include "flytrap.fullname" .)) .Values.config.existingSecret }}
+          {{- else }}
+          configMap:
+            name: {{ default (printf "%s-config" (include "flytrap.fullname" .)) .Values.config.existingConfigMap }}
+          {{- end }}
+        - name: tmp
+          emptyDir: {}
+        {{- if not .Values.trap.persistence.enabled }}
+        - name: data
+          emptyDir: {}
+        {{- end }}
+      {{- with .Values.trap.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.trap.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.trap.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}
+  {{- if .Values.trap.persistence.enabled }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        {{- with .Values.trap.persistence.annotations }}
+        annotations: {{- toYaml . | nindent 10 }}
+        {{- end }}
+      spec:
+        accessModes: {{- toYaml .Values.trap.persistence.accessModes | nindent 10 }}
+        {{- with .Values.trap.persistence.storageClass }}
+        storageClassName: {{ . | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.trap.persistence.size }}
+  {{- end }}

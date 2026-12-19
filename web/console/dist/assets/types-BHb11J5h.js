@@ -1,0 +1,1 @@
+var e=[`critical`,`high`,`medium`,`low`,`info`],t=[`ai_agent`,`scanner`,`human`,`internal_agent`,`unknown`,`test`],n=[`log`,`misdirect`,`tarpit`,`block`,`skip`],r=[`1h`,`24h`,`7d`,`30d`];export{e as i,r as n,n as r,t};

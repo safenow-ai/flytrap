@@ -5,8 +5,10 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/flytrap-e2e.XXXXXX")"
-SERVER_PID="" RECV_PID="" WATCH_PID=""
+SERVER_PID="" RECV_PID="" WATCH_PID="" APP_PID="" GW_PID=""
 cleanup() {
+  [ -n "$GW_PID" ] && kill "$GW_PID" 2>/dev/null || true
+  [ -n "$APP_PID" ] && kill "$APP_PID" 2>/dev/null || true
   [ -n "$WATCH_PID" ] && kill "$WATCH_PID" 2>/dev/null || true
   [ -n "$SERVER_PID" ] && kill "$SERVER_PID" 2>/dev/null || true
   [ -n "$RECV_PID" ] && kill "$RECV_PID" 2>/dev/null || true
@@ -61,7 +63,7 @@ for i in json.loads(subprocess.check_output([ft, "incidents", "--json", "-n", "2
 print(n)
 EOF
 free_port() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()'; }
-DASH=$(free_port); TRAP=$(free_port); PG=$(free_port); RECV=$(free_port)
+DASH=$(free_port); TRAP=$(free_port); PG=$(free_port); RECV=$(free_port); NOFEED=$(free_port)
 python3 "$WORK/recv.py" "$RECV" "$WORK/hooks.log" & RECV_PID=$!
 
 export FLYTRAP_HOME="$WORK/home"
@@ -73,12 +75,14 @@ postgres: {listen: 127.0.0.1:$PG, public_host: 127.0.0.1}
 alerts:
   webhook: {url: http://127.0.0.1:$RECV/hook}
   min_update_interval: 1s
+rules:
+  feed: {url: "http://127.0.0.1:$NOFEED/latest.json"}   # nothing listens: the embedded ruleset, offline
 EOF
 
 step "up"
 "$FT" up > "$WORK/server.log" 2>&1 & SERVER_PID=$!
 for _ in $(seq 1 50); do "$FT" status >/dev/null 2>&1 && break; sleep 0.2; done
-"$FT" status | tee "$WORK/status.txt" | head -3
+"$FT" status > "$WORK/status.txt"; head -3 "$WORK/status.txt"
 grep -q "Trap server reachable" "$WORK/status.txt" || fail "status"
 
 step "test trip reaches the webhook in under 5s"
@@ -97,7 +101,7 @@ printf '{"name":"payments-api"}\n' > "$REPO/package.json"
 git -C "$REPO" init -q
 git -C "$REPO" add -A
 git -C "$REPO" -c user.name=t -c user.email=t@example.com commit -qm init
-"$FT" plant "$REPO" | tee "$WORK/plan.txt" | head -5
+"$FT" plant "$REPO" > "$WORK/plan.txt"; head -5 "$WORK/plan.txt" # no tee | head: SIGPIPE under pipefail
 grep -q "Dry run: nothing was written" "$WORK/plan.txt" || fail "dry run"
 [ -z "$(git -C "$REPO" status --porcelain)" ] || fail "dry run changed the repo"
 if "$FT" plant "$REPO" --apply </dev/null >/dev/null 2>&1; then fail "apply without a terminal or --yes should refuse"; fi
@@ -171,6 +175,97 @@ step "aws canary module and key registration"
 for f in main.tf variables.tf outputs.tf versions.tf lambda/forwarder.py terraform.tfvars; do [ -f "$WORK/aws/$f" ] || fail "aws init: $f"; done
 echo '[{"access_key_id":"AKIAQEXAMPLEEXAMPLE2","secret_access_key":"wJalrXUtnFEMIK7MDENGbPxRfiCYEXAMPLEKEY12"}]' | "$FT" aws register --from-json -
 "$FT" aws status | grep "1 registered, 1 free" >/dev/null || fail "aws status"
+
+step "gateway: in front of a sample app, decoys only where the app has nothing, recorded in the console API"
+# app.py PORT: a sample app with a home page and its own 404s.
+cat > "$WORK/app.py" <<'EOF2'
+import http.server, sys
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/":
+            body = b"sample app home"
+            self.send_response(200)
+        else:
+            body = b"app 404"
+            self.send_response(404)
+        self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+    def log_message(self, *a): pass
+http.server.HTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
+EOF2
+APP=$(free_port); GW=$(free_port); GWADMIN=$(free_port)
+python3 "$WORK/app.py" "$APP" & APP_PID=$!
+"$FT" gateway --upstream "http://127.0.0.1:$APP" --listen "127.0.0.1:$GW" --admin-listen "127.0.0.1:$GWADMIN" > "$WORK/gateway.log" 2>&1 & GW_PID=$!
+for _ in $(seq 1 50); do python3 "$WORK/req.py" "http://127.0.0.1:$GWADMIN/readyz" 2>/dev/null | head -1 | grep '^200$' >/dev/null && break; sleep 0.1; done
+python3 "$WORK/req.py" "http://127.0.0.1:$GW/" | grep '^sample app home$' >/dev/null || fail "gateway does not pass the app through: $(cat "$WORK/gateway.log")"
+for _ in $(seq 1 50); do python3 "$WORK/req.py" "http://127.0.0.1:$GW/.env" | grep 'INTERNAL_API_TOKEN=' >/dev/null && break; sleep 0.2; done
+python3 "$WORK/req.py" "http://127.0.0.1:$GW/.env" "User-Agent: e2e-gateway-probe" > "$WORK/gw-env.txt"
+head -1 "$WORK/gw-env.txt" | grep '^200$' >/dev/null || fail "no decoy on the app's 404 for /.env: $(head -c 300 "$WORK/gw-env.txt")"
+grep 'INTERNAL_API_TOKEN=' "$WORK/gw-env.txt" >/dev/null || fail "the /.env decoy holds no token"
+python3 "$WORK/req.py" "http://127.0.0.1:$GW/nothing-here" | head -2 | tail -1 | grep '^app 404$' >/dev/null || fail "gateway changed an ordinary 404"
+python3 "$WORK/req.py" "http://127.0.0.1:$GW/robots.txt" | grep '^Disallow: /backup/$' >/dev/null || fail "no robots.txt breadcrumbs"
+python3 "$WORK/req.py" "http://127.0.0.1:$GWADMIN/metrics" | grep 'flytrap_gateway_requests_total{action="decoy"}' >/dev/null || fail "gateway metrics"
+TOKEN=$(cat "$FLYTRAP_HOME/admin.token")
+for _ in $(seq 1 30); do
+  python3 "$WORK/req.py" "http://127.0.0.1:$DASH/api/v1/events?kind=virtual-decoy" "Authorization: Bearer $TOKEN" | grep '"user_agent":"e2e-gateway-probe"' >/dev/null && break
+  sleep 0.2
+done
+python3 "$WORK/req.py" "http://127.0.0.1:$DASH/api/v1/events?kind=virtual-decoy" "Authorization: Bearer $TOKEN" > "$WORK/gw-events.txt"
+grep '"user_agent":"e2e-gateway-probe"' "$WORK/gw-events.txt" >/dev/null || fail "the decoy touch is not in /api/v1/events: $(head -c 300 "$WORK/gw-events.txt")"
+grep -E '"served_because":"(upstream_404|misdirect)"' "$WORK/gw-events.txt" >/dev/null || fail "decoy event without served_because"
+python3 "$WORK/req.py" "http://127.0.0.1:$DASH/api/v1/gateway" "Authorization: Bearer $TOKEN" | grep '"mode":"remote"' >/dev/null || fail "gateway not in /api/v1/gateway"
+python3 "$WORK/req.py" "http://127.0.0.1:$DASH/api/v1/overview" | head -1 | grep '^401$' >/dev/null || fail "console API without auth"
+python3 "$WORK/req.py" "http://127.0.0.1:$DASH/incidents/x" | grep '<html' >/dev/null || fail "console SPA fallback"
+python3 "$WORK/req.py" "http://127.0.0.1:$DASH/metrics" | grep 'flytrap_events_total{kind="virtual-decoy"}' >/dev/null || fail "trap metrics"
+echo "  app passed through, /.env decoy served on the app's 404 and recorded, robots.txt breadcrumbs, metrics"
+kill -INT "$GW_PID"; wait "$GW_PID" 2>/dev/null || true; GW_PID=""
+kill "$APP_PID" 2>/dev/null || true; wait "$APP_PID" 2>/dev/null || true; APP_PID=""
+
+step "rules: embedded ruleset offline, rule hits from the gateway, custom rules, pin, update without a feed"
+TOKEN=${TOKEN:-$(cat "$FLYTRAP_HOME/admin.token")}
+grep -q '^  rules       [0-9]* managed (' "$WORK/server.log" || fail "flytrap up does not report the rules"
+"$FT" rules status > "$WORK/rules-status.txt"
+head -3 "$WORK/rules-status.txt"
+grep -q '^ruleset     [0-9.]* (embedded)' "$WORK/rules-status.txt" || fail "the embedded ruleset is not active offline"
+grep -q '^signature   ok$' "$WORK/rules-status.txt" || fail "embedded ruleset signature"
+"$FT" rules list > "$WORK/rules-list.txt"
+grep -q '^FT-1203 ' "$WORK/rules-list.txt" || fail "managed rule FT-1203 not listed"
+"$FT" rules show FT-1203 > "$WORK/rules-show.txt"
+grep -q 'session.secret_path_hits_1m >= 3' "$WORK/rules-show.txt" || fail "rules show"
+for _ in $(seq 1 30); do
+  python3 "$WORK/req.py" "http://127.0.0.1:$DASH/api/v1/events?kind=rule-hit" "Authorization: Bearer $TOKEN" | grep '"rule":"FT-1201"' >/dev/null && break
+  sleep 0.2
+done
+python3 "$WORK/req.py" "http://127.0.0.1:$DASH/api/v1/events?kind=rule-hit" "Authorization: Bearer $TOKEN" > "$WORK/rule-hits.txt"
+grep '"rule":"FT-1201"' "$WORK/rule-hits.txt" | grep '"simulated":false' >/dev/null || fail "no enforced FT-1201 hit from the gateway's /.env probe (the baseline enforces it): $(head -c 300 "$WORK/rule-hits.txt")"
+mkdir -p "$FLYTRAP_HOME/rules/custom"
+cat > "$FLYTRAP_HOME/rules/custom/admin.yaml" <<'EOF2'
+id: C-e2e-admin
+version: 1
+name: Admin area from a script
+severity: medium
+expression: request.path.startsWith("/admin") && ua_matches("^curl/")
+action: tarpit
+mode: log
+tests:
+  - {name: curl, match: true, request: {path: /admin/users, ua: curl/8.5.0}}
+  - {name: browser, match: false, request: {path: /admin/users, ua: Mozilla/5.0}}
+EOF2
+"$FT" rules test "$FLYTRAP_HOME/rules/custom" > "$WORK/rules-test.txt" || fail "rules test on a good rule: $(cat "$WORK/rules-test.txt")"
+grep -q '^1 rules, 2 tests, 0 failures$' "$WORK/rules-test.txt" || fail "rules test summary: $(cat "$WORK/rules-test.txt")"
+sed 's/match: false/match: true/' "$FLYTRAP_HOME/rules/custom/admin.yaml" > "$WORK/bad-rule.yaml"
+if "$FT" rules test "$WORK/bad-rule.yaml" >/dev/null 2>&1; then fail "rules test passed a failing example"; fi
+"$FT" rules list > "$WORK/rules-list2.txt"
+grep -q '^C-e2e-admin .* custom ' "$WORK/rules-list2.txt" || fail "custom rule not loaded: $(head -3 "$WORK/rules-list2.txt")"
+if "$FT" rules update > "$WORK/rules-update.txt" 2>&1; then fail "rules update without a feed should fail"; fi
+"$FT" rules status > "$WORK/rules-status2.txt"
+grep -q '^last error' "$WORK/rules-status2.txt" || fail "the failed check is not in rules status"
+if "$FT" rules rollback >/dev/null 2>&1; then fail "rollback below the embedded ruleset"; fi
+BASE=$(grep '^ruleset' "$WORK/rules-status.txt" | awk '{print $2}')
+"$FT" rules pin "$BASE" > "$WORK/rules-pin.txt" && grep -q "pinned to $BASE" "$WORK/rules-pin.txt" || fail "pin the embedded version"
+"$FT" rules status > "$WORK/rules-status3.txt"
+grep -q "^pinned      $BASE" "$WORK/rules-status3.txt" || fail "rules status does not show the pin"
+"$FT" rules unpin > "$WORK/rules-unpin.txt" && grep -q "unpinned $BASE" "$WORK/rules-unpin.txt" || fail "unpin"
+echo "  embedded ruleset $BASE active offline, gateway rule hits recorded, custom rule tested and loaded"
 
 step "shutdown"
 kill -INT "$SERVER_PID"; wait "$SERVER_PID" 2>/dev/null || true; SERVER_PID=""

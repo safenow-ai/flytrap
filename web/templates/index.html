@@ -1,5 +1,0 @@
-{{define "content"}}
-<h1>Incidents</h1>
-<p class="muted">Every trip, grouped by source. Updates live as visitors move through the decoys.</p>
-<div id="incidents" hx-get="/partials/incidents" hx-trigger="load, refresh from:body" hx-swap="innerHTML">Loading…</div>
-{{end}}

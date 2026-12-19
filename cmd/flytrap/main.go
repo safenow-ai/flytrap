@@ -39,7 +39,8 @@ import (
 const usage = `flytrap: a tripwire for AI hacking agents. Passive only: detect, delay, misdirect.
 
 Usage:
-  flytrap up                         run the trap server + dashboard (http://localhost:7070)
+  flytrap up                         run the trap server + console (http://localhost:7070)
+  flytrap gateway --upstream URL     reverse proxy in front of an app: decoy routes, rules, actions
   flytrap test                       fire a test trip through every alert channel
   flytrap plant <dir>                dry run: list every decoy and where it would go
   flytrap plant <dir> --apply        plant them (asks for confirmation)
@@ -53,6 +54,8 @@ Usage:
   flytrap aws init                   Terraform for an isolated AWS canary account
   flytrap aws register               register canary keys from terraform output
   flytrap lab up | attack | scan | down    local lab with decoys; watch an agent trip
+  flytrap rules status | list | show | update | rollback | pin | unpin | test
+                                     rules engine and the signed managed-rules feed
   flytrap version
 
 Run "flytrap <command> -h" for options. Data lives in $FLYTRAP_HOME (default ~/.flytrap).
@@ -93,6 +96,10 @@ func main() {
 		err = cmdAWS(args)
 	case "lab":
 		err = cmdLab(args)
+	case "rules":
+		err = cmdRules(args)
+	case "gateway":
+		err = cmdGateway(args)
 	case "benchmark":
 		err = errors.New("the benchmark moved to its own project: trapbench (https://github.com/safenow-ai/trapbench)")
 	case "help", "-h", "--help":
@@ -200,15 +207,19 @@ func cmdUp(args []string) error {
 	if err != nil {
 		return err
 	}
+	rulesCtx, stopRules := context.WithCancel(context.Background())
+	defer stopRules()
+	eng, feedMgr, err := startRules(rulesCtx, cfg, st, srv)
+	if err != nil {
+		return fmt.Errorf("rules: %w", err)
+	}
 	if err := srv.Start(); err != nil {
 		return err
 	}
 	trapAddr, dashAddr, pgAddr := srv.Addrs()
 	fmt.Printf("flytrap %s is up\n", version.Version)
-	fmt.Printf("  dashboard   %s\n", lab.LoopbackURL(dashAddr))
-	if !strings.HasPrefix(dashAddr, "127.") && !strings.HasPrefix(dashAddr, "[::1]") {
-		fmt.Printf("  login       %s/login?token=%s  (dashboard is not on loopback: keep this link private)\n", lab.LoopbackURL(dashAddr), tok)
-	}
+	fmt.Printf("  console     %s\n", lab.LoopbackURL(dashAddr))
+	fmt.Printf("  login       %s/login?token=%s  (keep this link private)\n", lab.LoopbackURL(dashAddr), tok)
 	fmt.Printf("  trap        %s  (decoys point at %s)\n", trapAddr, cfg.Trap.PublicURL)
 	if pgAddr != "" {
 		fmt.Printf("  postgres    %s  (decoys point at %s:%d)\n", pgAddr, cfg.Postgres.PublicHost, cfg.Postgres.PublicPort)
@@ -217,6 +228,17 @@ func cmdUp(args []string) error {
 	if len(srv.Alerts.Notifiers) == 0 {
 		fmt.Println("  alerts      none configured (dashboard + JSON log only); see docs/configuration.md")
 	}
+	fmt.Printf("  rules       %s\n", rulesSummary(cfg, eng, feedMgr))
+	gw, err := startGateway(cfg, srv, tok)
+	if err != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(ctx)
+		return fmt.Errorf("gateway: %w", err)
+	}
+	if gw != nil {
+		fmt.Printf("  gateway     %s -> %s\n", gw.Addr(), cfg.Gateway.Upstream)
+	}
 	fmt.Println("Next: flytrap test, then flytrap plant <dir>. Ctrl-C stops.")
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
@@ -224,6 +246,9 @@ func cmdUp(args []string) error {
 	fmt.Println("\nshutting down")
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	if gw != nil {
+		_ = gw.Shutdown(ctx)
+	}
 	return srv.Shutdown(ctx)
 }
 

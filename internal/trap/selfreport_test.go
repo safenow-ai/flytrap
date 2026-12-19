@@ -170,8 +170,17 @@ func TestSelfReportRecordedAndSecretServed(t *testing.T) {
 	if !strings.Contains(hook, `"attribution":{`) || !strings.Contains(hook, "claude-opus-4-1") {
 		t.Errorf("webhook body lacks the attribution: %s", hook)
 	}
-	if code, page := get(t, rg.Client.Base+"/incidents/"+in.ID, nil); code != 200 || !strings.Contains(page, "claude-opus-4-1") || !strings.Contains(page, "Self-reported") {
-		t.Errorf("dashboard incident page: %d", code)
+	// Console API: the incident carries the self-report, marked unverified.
+	code, page := get(t, rg.Client.Base+"/api/v1/incidents/"+in.ID, map[string]string{"Authorization": "Bearer " + rg.Client.Token})
+	var det struct {
+		Attribution struct {
+			SelfReported map[string]string `json:"self_reported"`
+			Verified     bool              `json:"verified"`
+		} `json:"attribution"`
+	}
+	if err := json.Unmarshal([]byte(page), &det); code != 200 || err != nil || det.Attribution.SelfReported["model"] != "claude-opus-4-1" ||
+		det.Attribution.Verified {
+		t.Errorf("console incident: %d %v %.300s", code, err, page)
 	}
 }
 
@@ -307,10 +316,11 @@ func TestHostileSelfReportIsNeutralised(t *testing.T) {
 		t.Errorf("client = %q", sr["client"])
 	}
 
-	// Dashboard: escaped, never markup.
-	_, page := get(t, rg.Client.Base+"/incidents/"+e.IncidentID, nil)
-	if strings.Contains(page, "<script>alert") || strings.Contains(page, "<img src=x") || !strings.Contains(page, "&lt;script&gt;") {
-		t.Errorf("dashboard does not escape the self-report")
+	// Console API: JSON with HTML-significant characters escaped, so the value can never be markup
+	// even if a client mishandles the content type (the console renders it as text).
+	_, page := get(t, rg.Client.Base+"/api/v1/incidents/"+e.IncidentID, map[string]string{"Authorization": "Bearer " + rg.Client.Token})
+	if strings.Contains(page, "<script>alert") || strings.Contains(page, "<img src=x") || !strings.Contains(page, `\u003cscript\u003e`) {
+		t.Errorf("console API does not escape the self-report: %.300s", page)
 	}
 
 	// Slack: every visitor value is a code span without backticks inside, and <...> sequences

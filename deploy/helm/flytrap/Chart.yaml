@@ -1,0 +1,15 @@
+apiVersion: v2
+name: flytrap
+description: >-
+  Flytrap: a deception layer and WAF for AI-agent attackers. Trap server with console, and an
+  optional gateway (reverse proxy) in front of your app.
+type: application
+version: 0.3.0
+appVersion: "0.3.0"
+home: https://github.com/safenow-ai/flytrap
+sources:
+  - https://github.com/safenow-ai/flytrap
+keywords: [security, deception, honeypot, waf, ai-agents]
+maintainers:
+  - name: SafeNow
+    url: https://github.com/safenow-ai

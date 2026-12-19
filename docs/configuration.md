@@ -36,3 +36,15 @@ respond:
 ## Data retention
 
 Source IPs and request metadata can be personal data (GDPR, India's DPDP Act). `retention_days` (default 90) deletes older events and incidents hourly.
+
+## Gateway
+
+The `gateway:` section puts Flytrap in the traffic path in front of an HTTP app; `flytrap up` runs
+the gateway too when `gateway.upstream` or `gateway.routes` is set. Every setting is described in
+[gateway.md](gateway.md).
+
+## Rules
+
+The `rules:` section sets the rules engine's global mode (`enforce` or `log`), the custom rules
+directory, per-rule overrides (`enabled`, `action`, `mode`) and the managed rules feed (URL,
+auto-update, interval, extra public keys). See [rules.md](rules.md).
