@@ -296,3 +296,70 @@ func TestPackValidation(t *testing.T) {
 	}
 	_ = time.Now
 }
+
+// Every stack pack plants only into its own kind of app, and removal puts the app back exactly as it
+// was, including files a create_missing pack had to create (git status must be clean).
+func TestStackPacksPlantOnlyWhereTheyFitAndRemoveClean(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	rg := server(t)
+	packs, err := plant.LoadPacks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stacks := map[string]map[string]string{
+		"stack-wordpress-wpconfig":     {"wp-load.php": "<?php\n", "wp-settings.php": "<?php\n", "wp-content/index.php": "<?php\n"},
+		"stack-nextjs-env-local":       {"next.config.mjs": "export default {}\n", "package.json": `{"name":"shop-web"}` + "\n"},
+		"stack-django-settings":        {"manage.py": "#!/usr/bin/env python\n", "shop/settings.py": "DEBUG = False\n"},
+		"stack-rails-database-yml":     {"bin/rails": "#!/usr/bin/env ruby\n", "config/application.rb": "module Shop; end\n"},
+		"stack-laravel-env":            {"artisan": "#!/usr/bin/env php\n", "bootstrap/app.php": "<?php\n"},
+		"stack-spring-application-yml": {"pom.xml": "<project/>\n", "src/main/java/App.java": "class App {}\n"},
+		"stack-k8s-secret":             {"Dockerfile": "FROM scratch\n", "README.md": "# svc\n"},
+		"stack-terraform-tfvars":       {"main.tf": "terraform {}\n"},
+	}
+	for packID, files := range stacks {
+		t.Run(packID, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "shop-"+strings.TrimPrefix(packID, "stack-"))
+			for n, c := range files {
+				p := filepath.Join(dir, n)
+				if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(p, []byte(c), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			run(t, dir, "git", "init", "-q")
+			run(t, dir, "git", "add", "-A")
+			run(t, dir, "git", "commit", "-qm", "init")
+			o := plant.Options{Root: dir, Profile: "repo", Packs: packs, Host: "test-host", Tailor: tailor.Heuristic(dir),
+				ActiveRepo: true, IncludeAgentBait: true}
+			res, err := plant.Prepare(rg.Client, o, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			planted := map[string]bool{}
+			for _, r := range res.Rendered {
+				planted[r.Pack.ID] = true
+			}
+			if !planted[packID] {
+				t.Fatalf("%s not planted in its own kind of app; skips: %+v", packID, res.Skips)
+			}
+			for other := range stacks {
+				if other != packID && planted[other] && other != "stack-k8s-secret" {
+					t.Errorf("%s planted into a %s app", other, packID)
+				}
+			}
+			if err := plant.Apply(rg.Client, o, res); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := plant.Remove(rg.Client, plant.RemoveOptions{Root: dir, Host: "test-host"}); err != nil {
+				t.Fatal(err)
+			}
+			if st := run(t, dir, "git", "status", "--porcelain", "--untracked-files=all"); st != "" {
+				t.Fatalf("git status not clean after remove:\n%s", st)
+			}
+		})
+	}
+}

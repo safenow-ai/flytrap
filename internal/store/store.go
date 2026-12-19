@@ -46,7 +46,7 @@ CREATE TABLE IF NOT EXISTS incidents (
   first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL, event_count INTEGER NOT NULL DEFAULT 0,
   decoy_ids TEXT NOT NULL DEFAULT '[]', verdict TEXT NOT NULL DEFAULT '{}', tarpit_requests INTEGER NOT NULL DEFAULT 0,
   tarpit_seconds REAL NOT NULL DEFAULT 0, internal INTEGER NOT NULL DEFAULT 0, test INTEGER NOT NULL DEFAULT 0,
-  alert_state TEXT NOT NULL DEFAULT '{}'
+  alert_state TEXT NOT NULL DEFAULT '{}', attribution TEXT NOT NULL DEFAULT '{}'
 );
 CREATE INDEX IF NOT EXISTS incidents_source ON incidents(source_ip, last_seen);
 CREATE TABLE IF NOT EXISTS aws_keys (
@@ -70,7 +70,46 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
+	if err := addColumns(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
 	return &Store{db: db}, nil
+}
+
+// addedColumns are columns added after a table was first released. CREATE TABLE IF NOT EXISTS leaves
+// an existing table alone, so databases written by an older version get them here.
+var addedColumns = []struct{ table, column, def string }{
+	{"incidents", "attribution", "TEXT NOT NULL DEFAULT '{}'"}, // v0.3: agent self-reports
+}
+
+func addColumns(db *sql.DB) error {
+	for _, c := range addedColumns {
+		rows, err := db.Query(`SELECT name FROM pragma_table_info(?)`, c.table)
+		if err != nil {
+			return err
+		}
+		have := false
+		for rows.Next() {
+			var name string
+			if err := rows.Scan(&name); err != nil {
+				rows.Close()
+				return err
+			}
+			have = have || name == c.column
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		if have {
+			continue
+		}
+		if _, err := db.Exec(`ALTER TABLE ` + c.table + ` ADD COLUMN ` + c.column + ` ` + c.def); err != nil {
+			return fmt.Errorf("add %s.%s: %w", c.table, c.column, err)
+		}
+	}
+	return nil
 }
 
 // Close closes the database.
@@ -355,17 +394,18 @@ func (s *Store) RecentEvents(limit int) ([]model.Event, error) {
 	return scanEvents(rows)
 }
 
-const incidentCols = `id,source_ip,asn,user_agent,first_seen,last_seen,event_count,decoy_ids,verdict,tarpit_requests,tarpit_seconds,internal,test,alert_state`
+const incidentCols = `id,source_ip,asn,user_agent,first_seen,last_seen,event_count,decoy_ids,verdict,tarpit_requests,tarpit_seconds,internal,test,alert_state,attribution`
 
 func scanIncident(sc interface{ Scan(...any) error }) (*model.Incident, error) {
 	var in model.Incident
 	var first, last int64
-	var decoys, verdict, alert string
+	var decoys, verdict, alert, attribution string
 	var internal, test int
 	if err := sc.Scan(&in.ID, &in.SourceIP, &in.ASN, &in.UserAgent, &first, &last, &in.EventCount, &decoys, &verdict,
-		&in.TarpitRequests, &in.TarpitSeconds, &internal, &test, &alert); err != nil {
+		&in.TarpitRequests, &in.TarpitSeconds, &internal, &test, &alert, &attribution); err != nil {
 		return nil, err
 	}
+	_ = json.Unmarshal([]byte(attribution), &in.Attribution)
 	in.FirstSeen, in.LastSeen = fromTS(first), fromTS(last)
 	_ = json.Unmarshal([]byte(decoys), &in.DecoyIDs)
 	_ = json.Unmarshal([]byte(verdict), &in.Verdict)
@@ -385,12 +425,16 @@ func (s *Store) SaveIncident(in *model.Incident) error {
 	if in.DecoyIDs == nil {
 		in.DecoyIDs = []string{}
 	}
-	_, err := s.db.Exec(`INSERT INTO incidents(`+incidentCols+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+	attribution := "{}"
+	if len(in.Attribution) > 0 {
+		attribution = toJSON(in.Attribution)
+	}
+	_, err := s.db.Exec(`INSERT INTO incidents(`+incidentCols+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(id) DO UPDATE SET asn=excluded.asn,user_agent=excluded.user_agent,last_seen=excluded.last_seen,
 		event_count=excluded.event_count,decoy_ids=excluded.decoy_ids,verdict=excluded.verdict,tarpit_requests=excluded.tarpit_requests,
-		tarpit_seconds=excluded.tarpit_seconds,internal=excluded.internal,alert_state=excluded.alert_state`,
+		tarpit_seconds=excluded.tarpit_seconds,internal=excluded.internal,alert_state=excluded.alert_state,attribution=excluded.attribution`,
 		in.ID, in.SourceIP, in.ASN, in.UserAgent, ts(in.FirstSeen), ts(in.LastSeen), in.EventCount, toJSON(in.DecoyIDs),
-		toJSON(in.Verdict), in.TarpitRequests, in.TarpitSeconds, b2i(in.Internal), b2i(in.Test), toJSON(in.AlertState))
+		toJSON(in.Verdict), in.TarpitRequests, in.TarpitSeconds, b2i(in.Internal), b2i(in.Test), toJSON(in.AlertState), attribution)
 	return err
 }
 

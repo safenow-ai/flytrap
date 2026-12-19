@@ -1,0 +1,18 @@
+id: stack-laravel-env
+type: db/postgres
+description: Laravel .env block for the reporting replica
+targets:
+  files: [".env", ".env.production", ".env.prod"]
+insert: append
+create_missing: true
+template: |
+  # reporting replica, added with the {{.Project}} analytics release
+  REPORTING_DB_CONNECTION=pgsql
+  REPORTING_DB_HOST={{.DB.Host}}
+  REPORTING_DB_PORT={{.DB.Port}}
+  REPORTING_DB_DATABASE={{.DB.Name}}
+  REPORTING_DB_USERNAME={{.DB.User}}
+  REPORTING_DB_PASSWORD="{{.DB.Password}}"
+requires: ["artisan", "bootstrap/app.php"]
+tailor: true
+tags: [stack, laravel, database]

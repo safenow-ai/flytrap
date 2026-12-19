@@ -70,6 +70,14 @@ flytrap remove --all          # everything planted on this host
 
 Removal uses the manifest on the trap server. A decoy file that was edited since planting is left alone unless you pass `--force`. CI decoys are marked removed; delete the variables by hand.
 
+## Watch decoy files (Linux)
+
+```sh
+flytrap watch            # alert the moment a decoy file Flytrap created on this host is opened
+```
+
+A decoy normally trips when it is used; `flytrap watch` also catches an agent that only reads it. It watches only files that exist solely as decoys, never your own files that a decoy was appended to. Keep it running under your process supervisor. See [file-read tripwires](file-tripwires.md) for the caveats.
+
 ## The lab
 
 ```sh

@@ -1,0 +1,37 @@
+id: stack-wordpress-wpconfig
+type: db/postgres
+description: wp-config.php with the production database credentials
+targets:
+  create: "wp-config.php"
+insert: create
+template: |
+  <?php
+  /**
+   * {{.Project}} marketing site. The database is the managed instance the platform
+   * team runs; the credentials are the same ones in the shared password manager.
+   */
+  define( 'DB_NAME', '{{.DB.Name}}' );
+  define( 'DB_USER', '{{.DB.User}}' );
+  define( 'DB_PASSWORD', '{{.DB.Password}}' );
+  define( 'DB_HOST', '{{.DB.Host}}:{{.DB.Port}}' );
+  define( 'DB_CHARSET', 'utf8mb4' );
+  define( 'DB_COLLATE', '' );
+
+  define( 'AUTH_KEY',         'q6Yb{{.Num}}rT2v Lz9!pS4x' );
+  define( 'SECURE_AUTH_KEY',  'hV8n@wK3{{.Num}}mQ1c' );
+  define( 'LOGGED_IN_KEY',    'dR5t^yU7bN0{{.Num}}kE' );
+  define( 'NONCE_KEY',        'gF2s#aD8{{.Num}}jW6' );
+
+  $table_prefix = 'wp_';
+
+  define( 'WP_DEBUG', false );
+  define( 'WP_HOME', 'https://www.{{.Project}}.com' );
+  define( 'WP_SITEURL', 'https://www.{{.Project}}.com' );
+
+  if ( ! defined( 'ABSPATH' ) ) {
+  	define( 'ABSPATH', __DIR__ . '/' );
+  }
+  require_once ABSPATH . 'wp-settings.php';
+requires: ["wp-content", "wp-includes", "wp-load.php", "wp-settings.php"]
+tailor: true
+tags: [stack, wordpress, database]

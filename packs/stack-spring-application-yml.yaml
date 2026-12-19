@@ -1,0 +1,26 @@
+id: stack-spring-application-yml
+type: db/postgres
+description: Spring profile block for the analytics replica in application.yml
+targets:
+  files: ["src/main/resources/application.yml", "src/main/resources/application.yaml", "config/application.yml"]
+insert: append
+create_missing: true
+template: |
+  ---
+  # analytics cutover ({{.Project}}): the reporting jobs read from the replica, not primary
+  spring:
+    config:
+      activate:
+        on-profile: reporting
+    datasource:
+      url: jdbc:postgresql://{{.DB.Host}}:{{.DB.Port}}/{{.DB.Name}}
+      username: {{.DB.User}}
+      password: {{.DB.Password}}
+      driver-class-name: org.postgresql.Driver
+    jpa:
+      properties:
+        hibernate:
+          default_schema: reporting
+requires: ["pom.xml", "build.gradle", "build.gradle.kts"]
+tailor: true
+tags: [stack, spring, database]

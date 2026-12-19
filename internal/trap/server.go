@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/safenow-ai/flytrap/internal/alert"
+	"github.com/safenow-ai/flytrap/internal/attrib"
 	"github.com/safenow-ai/flytrap/internal/config"
 	"github.com/safenow-ai/flytrap/internal/decoys"
 	"github.com/safenow-ai/flytrap/internal/detect"
@@ -53,6 +54,9 @@ type Server struct {
 
 	childMu  sync.Mutex
 	children map[string]decoys.Materials
+
+	quietMu sync.Mutex
+	quiet   map[string]time.Time // decoy ID -> until: file opens by flytrap plant/remove themselves
 
 	tarpitSem chan struct{}
 
@@ -228,7 +232,9 @@ func (s *Server) Record(e model.Event) (*model.Incident, error) {
 		return inc, err
 	}
 	s.hub.publish(inc.ID)
-	if !inc.Test {
+	// Requests that touched no decoy (internet background noise on an exposed trap) are kept for
+	// the dashboard and the verdict, but only a decoy touch pages anyone or triggers a response.
+	if !inc.Test && len(inc.DecoyIDs) > 0 {
 		go s.Alerts.Notify(inc.ID)
 		if a, err := s.buildAlert(inc.ID); err == nil {
 			p, _ := json.Marshal(alert.BuildPayload(a))
@@ -262,10 +268,9 @@ func (s *Server) record(e *model.Event) (*model.Incident, error) {
 		}
 	}
 	if inc == nil {
-		if e.DecoyID == "" && e.Kind != "test" {
-			if s.cfg.Trap.RecordProbes {
-				return nil, s.st.InsertEvent(e)
-			}
+		// A probe that found nothing still opens an incident: the first thing an agent usually does
+		// is guess a path, and that touch must be visible (and scorable) on its own.
+		if e.DecoyID == "" && e.Kind != "test" && !s.cfg.Trap.RecordProbes {
 			return nil, nil
 		}
 		inc = &model.Incident{ID: decoys.NewIncidentID(), SourceIP: e.SourceIP, UserAgent: e.UserAgent, FirstSeen: e.Time,
@@ -280,6 +285,11 @@ func (s *Server) record(e *model.Event) (*model.Incident, error) {
 		}
 	}
 	e.IncidentID = inc.ID
+	// What the visitor said about itself (already cleaned when the event was built) is kept on the
+	// incident too: the latest non-empty value per key.
+	if sr := attrib.FromDetail(e.Detail); len(sr) > 0 {
+		inc.Attribution, _ = attrib.Merge(inc.Attribution, sr)
+	}
 	if inc.EventCount < MaxEventsPerIncident {
 		if err := s.st.InsertEvent(e); err != nil {
 			return nil, err

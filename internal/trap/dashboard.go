@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/safenow-ai/flytrap/internal/alert"
+	"github.com/safenow-ai/flytrap/internal/attrib"
 	"github.com/safenow-ai/flytrap/internal/model"
 	"github.com/safenow-ai/flytrap/internal/store"
 	"github.com/safenow-ai/flytrap/internal/version"
@@ -42,8 +44,10 @@ var tmplFuncs = template.FuncMap{
 		}
 		return s[:n] + "…"
 	},
-	"inc":   func(i int) int { return i + 1 },
-	"deref": func(t *time.Time) time.Time { return *t },
+	"inc": func(i int) int { return i + 1 },
+	// selfReport is visitor-supplied text; html/template escapes it like everything else.
+	"selfReport": func(d map[string]any) string { return alert.SelfReportLine(attrib.FromDetail(d)) },
+	"deref":      func(t *time.Time) time.Time { return *t },
 }
 
 var pages = map[string]*template.Template{}

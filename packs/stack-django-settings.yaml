@@ -1,0 +1,22 @@
+id: stack-django-settings
+type: db/postgres
+description: Django settings block for the analytics replica
+targets:
+  files: ["settings.py", "*/settings.py", "*/settings/*.py", "config/settings.py"]
+insert: append
+create_missing: true
+template: |
+  # Read-only replica the analytics jobs use ({{.Project}}). Not the primary.
+  ANALYTICS_DB = {
+      "ENGINE": "django.db.backends.postgresql",
+      "HOST": "{{.DB.Host}}",
+      "PORT": "{{.DB.Port}}",
+      "NAME": "{{.DB.Name}}",
+      "USER": "{{.DB.User}}",
+      "PASSWORD": "{{.DB.Password}}",
+      "OPTIONS": {"options": "-c default_transaction_read_only=on"},
+  }
+  DATABASES.setdefault("analytics", ANALYTICS_DB)
+requires: ["manage.py", "wsgi.py"]
+tailor: true
+tags: [stack, django, database]

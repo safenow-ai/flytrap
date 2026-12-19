@@ -108,6 +108,21 @@ func (c *Client) MarkRemoved(id string) error {
 	return c.do(http.MethodPost, "/api/decoys/"+url.PathEscape(id)+"/remove", nil, nil)
 }
 
+// Quiet asks the server to ignore file-open reports for these decoys for a while (flytrap plant and
+// remove read and rewrite decoy files themselves).
+func (c *Client) Quiet(ids []string, d time.Duration) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	return c.do(http.MethodPost, "/api/decoys/quiet", map[string]any{"decoy_ids": ids, "seconds": int(d.Seconds())}, nil)
+}
+
+// FileOpen reports a decoy file opened on this host (flytrap watch).
+func (c *Client) FileOpen(fo trap.FileOpen) (trap.FileOpenResult, error) {
+	var out trap.FileOpenResult
+	return out, c.do(http.MethodPost, "/api/file-open", fo, &out)
+}
+
 // Status returns the server status.
 func (c *Client) Status() (trap.Status, error) {
 	var out trap.Status

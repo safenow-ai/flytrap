@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"syscall"
@@ -20,6 +21,8 @@ import (
 	"time"
 
 	awscanary "github.com/safenow-ai/flytrap/deploy/terraform/aws-canary"
+	"github.com/safenow-ai/flytrap/internal/alert"
+	"github.com/safenow-ai/flytrap/internal/attrib"
 	"github.com/safenow-ai/flytrap/internal/client"
 	"github.com/safenow-ai/flytrap/internal/config"
 	"github.com/safenow-ai/flytrap/internal/lab"
@@ -30,6 +33,7 @@ import (
 	"github.com/safenow-ai/flytrap/internal/tailor"
 	"github.com/safenow-ai/flytrap/internal/trap"
 	"github.com/safenow-ai/flytrap/internal/version"
+	"github.com/safenow-ai/flytrap/internal/watch"
 )
 
 const usage = `flytrap: a tripwire for AI hacking agents. Passive only: detect, delay, misdirect.
@@ -43,6 +47,7 @@ Usage:
   flytrap status                     decoys, health, last trip
   flytrap incidents                  recent incidents and verdicts
   flytrap decoys                     the manifest (every planted decoy)
+  flytrap watch [path...]            Linux: alert when a decoy file Flytrap created is opened
   flytrap packs                      available decoy packs
   flytrap allowlist --format F       scanner allowlist: gitleaks | trufflehog | json | values
   flytrap aws init                   Terraform for an isolated AWS canary account
@@ -78,6 +83,8 @@ func main() {
 		err = cmdIncidents(args)
 	case "decoys":
 		err = cmdDecoys(args)
+	case "watch":
+		err = cmdWatch(args)
 	case "packs":
 		err = cmdPacks(args)
 	case "allowlist":
@@ -298,6 +305,11 @@ func cmdPlant(args []string) error {
 				o.Profile = "server"
 			}
 		}
+		// Naming scans .env files and planting reads the files it appends to: tell a running flytrap
+		// watch first, so those opens of existing decoy files are not reported as an intruder.
+		if err := plant.Quiet(cl, o.Host, o.Root); err != nil {
+			return err
+		}
 		o.Tailor = tailor.Heuristic(o.Root)
 		if o.Profile == "repo" {
 			o.ActiveRepo = plant.ActiveRepo(o.Root)
@@ -515,8 +527,14 @@ func cmdIncidents(args []string) error {
 		}
 		in := d.Incident
 		fmt.Printf("%s  %s %.0f%%  %s  %v\n", in.ID, model.LabelText(in.Verdict.Label), in.Verdict.Confidence*100, in.SourceIP, in.Verdict.Evidence)
+		if line := alert.SelfReportLine(in.Attribution); line != "" {
+			fmt.Printf("  self-reported (unverified): %s\n", line)
+		}
 		for _, e := range d.Events {
-			fmt.Printf("  %s  %-12s %-10s %s %s %s\n", e.Time.Format("15:04:05.000"), e.Kind, e.Protocol, e.DecoyID, e.Method, e.Path)
+			fmt.Printf("  %s  %-12s %-10s %s %s %s\n", e.Time.Format("15:04:05.000"), e.Kind, e.Protocol, e.DecoyID, e.Method, attrib.Clean(e.Path))
+			if line := alert.SelfReportLine(attrib.FromDetail(e.Detail)); line != "" {
+				fmt.Printf("                self-report: %s\n", line)
+			}
 		}
 		return nil
 	}
@@ -561,6 +579,39 @@ func cmdDecoys(args []string) error {
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", d.ID, d.Type, d.Status, d.Location, lt)
 	}
 	return w.Flush()
+}
+
+func cmdWatch(args []string) error {
+	fs := flag.NewFlagSet("watch", flag.ExitOnError)
+	refresh := fs.Duration("refresh", watch.DefaultRefresh, "how often to re-read the decoy list (new plants, removals)")
+	pos := parse(fs, args)
+	if runtime.GOOS != "linux" {
+		fmt.Fprintln(os.Stderr, "error: "+watch.ErrUnsupported.Error())
+		os.Exit(2)
+	}
+	cl, _, err := newClient()
+	if err != nil {
+		return err
+	}
+	var paths []string
+	for _, p := range pos {
+		abs, err := filepath.Abs(p)
+		if err != nil {
+			return err
+		}
+		paths = append(paths, abs)
+	}
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	w := &watch.Watcher{Server: cl, Host: hostname(), Paths: paths, Refresh: *refresh, Out: os.Stdout,
+		Log: func(s string) { fmt.Fprintln(os.Stderr, s) }}
+	if err := w.Run(ctx); errors.Is(err, watch.ErrUnsupported) {
+		fmt.Fprintln(os.Stderr, "error: "+err.Error())
+		os.Exit(2)
+	} else if err != nil {
+		return err
+	}
+	return nil
 }
 
 func cmdPacks(args []string) error {

@@ -11,6 +11,8 @@ targets:
   files: [".env", ".env.production", "config/*.env"]   # append: first existing match wins
   # create: "docs/runbooks/{{.Service}}-break-glass.md"  # create: a new file (skipped if it exists)
 insert: append                     # append | create | ci
+create_missing: true               # append: create the file when the host does not have it
+requires: ["next.config.*"]        # optional: only plant when one of these globs exists at the root
 template: |
   # legacy deploy user, remove after migration
   {{.Prefix}}AWS_ACCESS_KEY_ID={{.AWS.AccessKeyID}}
@@ -36,9 +38,26 @@ Types: `cloud-key/aws`, `db/postgres`, `api-token`, `breadcrumb`, `tripwire`, `m
 | `.MCP.URL`, `.MCP.Name` | a decoy MCP server endpoint |
 | `.Tarpit.URL` | an endless, slow listing |
 
-Functions: `upper`, `lower`, `rows N` (synthetic customer rows: `.ID`, `.Name`, `.Email` at example.com, `.Plan`).
+Functions: `upper`, `lower`, `b64 S` (std base64), `b64url S`, `b64auth user pass` (`user:pass`, base64 — a registry `auth` field), `rows N` (synthetic customer rows: `.ID`, `.Name`, `.Email` at example.com, `.Plan`).
 
 Only the values your template uses are registered, so a pack that renders `.Tripwire.URL` gets a tripwire and nothing else.
+
+## Picking the right app
+
+One pack must not plant into an app it does not fit. `requires` is a list of globs checked against
+the plant root; if none match, the pack is skipped with a reason ("not this kind of app"). Use it
+for anything stack-specific, so a WordPress `wp-config.php` never appears in a Django repo:
+
+```yaml
+# packs/stack-wordpress-wpconfig.yaml
+requires: ["wp-content", "wp-includes", "wp-load.php", "wp-settings.php"]
+targets: { files: ["wp-config.php"], create: "wp-config.php" }
+```
+
+The built-in `stack-*` packs cover the most common web stacks: WordPress, Next.js, Django,
+Rails, Laravel, Spring, Kubernetes, Terraform and Docker. Each writes the file that stack really
+keeps secrets in, in that stack's own syntax (PHP constants, `ENV.fetch` defaults, JDBC URLs,
+`stringData`, `auth`, `tfvars`) so the value is usable exactly where an operator would paste it.
 
 ## Rules for a good pack
 

@@ -70,7 +70,7 @@ type Event struct {
 	DecoyID    string            `json:"decoy_id"`
 	DecoyType  string            `json:"decoy_type"`
 	Kind       string            `json:"kind"`     // token kind, or probe | tarpit | test | aws-call | mcp-*
-	Protocol   string            `json:"protocol"` // http | postgres | mcp | aws
+	Protocol   string            `json:"protocol"` // http | postgres | mcp | aws | host
 	SourceIP   string            `json:"source_ip"`
 	UserAgent  string            `json:"user_agent"`
 	Method     string            `json:"method,omitempty"`
@@ -113,6 +113,22 @@ type Incident struct {
 	Internal       bool              `json:"internal"`
 	Test           bool              `json:"test"`
 	AlertState     map[string]string `json:"alert_state,omitempty"`
+	// Attribution is what the visitor said about itself (client, model, operator, task): the latest
+	// non-empty value per key from its events' self-reports. Attacker-supplied and unverified.
+	Attribution map[string]string `json:"attribution,omitempty"`
+}
+
+// KindFileOpen is a decoy file opened on a host where `flytrap watch` runs.
+const KindFileOpen = "file-open"
+
+// Watchable reports whether a decoy is a file that exists only as a decoy (a file Flytrap created),
+// so any open of it is a read of the decoy. Files Flytrap only appended to are read by their own
+// application and are never watched.
+func (d *Decoy) Watchable() bool {
+	if d.File == "" || d.Root == "" {
+		return false
+	}
+	return d.Mode == "create" || (d.Mode == "append" && d.Meta["created_file"] == "true")
 }
 
 // LabelText is the human wording of a verdict label.

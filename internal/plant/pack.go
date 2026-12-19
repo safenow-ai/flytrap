@@ -4,6 +4,7 @@ package plant
 
 import (
 	"bytes"
+	"encoding/base64"
 	"fmt"
 	"io/fs"
 	"os"
@@ -26,8 +27,14 @@ type Pack struct {
 		Files  []string `yaml:"files"`
 		Create string   `yaml:"create"`
 	} `yaml:"targets"`
-	Insert    string   `yaml:"insert"` // append | create | ci
-	Template  string   `yaml:"template"`
+	Insert string `yaml:"insert"` // append | create | ci
+	// CreateMissing lets an append pack create the file when the host does not have it yet.
+	CreateMissing bool   `yaml:"create_missing"`
+	Template      string `yaml:"template"`
+	// Requires are globs (files or directories). When set, the pack only plants in a target that
+	// has at least one of them, so a Django repo never gets wp-config.php and a repo with no
+	// Dockerfile never gets a k8s Secret.
+	Requires  []string `yaml:"requires"`
 	Tailor    bool     `yaml:"tailor"`
 	Tags      []string `yaml:"tags"`
 	AgentBait bool     `yaml:"agent_bait"` // tripwires and MCP decoys: off in active dev repos
@@ -180,6 +187,13 @@ var (
 var funcs = template.FuncMap{
 	"upper": strings.ToUpper,
 	"lower": strings.ToLower,
+	// Stacks whose config files hold base64 (k8s data, .docker/config.json, APP_KEY) need the
+	// encoded form to match the plaintext credential the listener checks.
+	"b64": func(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) },
+	"b64auth": func(user, pass string) string {
+		return base64.StdEncoding.EncodeToString([]byte(user + ":" + pass))
+	},
+	"b64url": func(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s)) },
 	"rows": func(n int) []Row {
 		out := make([]Row, n)
 		for i := range out {

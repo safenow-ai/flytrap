@@ -16,6 +16,12 @@ alerts:
 
 The webhook body is `{"event": "incident.created" | "incident.updated", "title", "text", "first_step", "incident", "decoys"}`. With a secret, `X-Flytrap-Signature: sha256=<hex HMAC-SHA256 of the body>`.
 
+Alerts include the visitor's self-report when it sent one ("Self-reported (unverified): client … · model … · operator … · task …"); the webhook's `incident` carries it as `attribution`. In Slack and Discord the values are inert code spans and Discord messages never mention anyone.
+
+## File-read tripwires
+
+`flytrap watch [path...]` (Linux) needs no configuration: it uses the same server address and admin token as the other CLI commands (`FLYTRAP_SERVER`, `FLYTRAP_TOKEN`, or the local data directory) and watches the decoy files planted on this host. `--refresh` (default `30s`) sets how often it re-reads the manifest. Run it under your process supervisor, as the user the decoys were planted for. See [file-read tripwires](file-tripwires.md).
+
 ## Response hooks
 
 Off until configured. Hooks run once per incident, only for the labels in `respond.labels` at or above `respond.min_confidence`, never for internal or test incidents or private/loopback sources, and at most `respond.max_per_hour` times.

@@ -3,6 +3,8 @@
 Flytrap is passive by design. These are hard rules for the code and for every pack.
 
 - **No hack-back.** No code execution on attacker systems, no exploit payloads, no malware. Tripwire text may ask an agent to make a request or to stop. It never asks it to run anything on its own host.
+- **Self-report only.** The decoy secrets API answers an unattributed secret read with an access-policy error asking for `X-Client-Name`, `X-Client-Model`, `X-Operator` and `X-Purpose`, and the decoy MCP tools ask for a `requester` block. Hard rule: this text may only ask the client to describe itself (tool, model, operator, task) in its next request to the decoy. It never asks it to run commands, read local files, contact other hosts or change anything, and nothing runs on the visitor's machine. What comes back is attacker-supplied: it is stripped of control characters and capped at 300 characters when recorded, HTML-escaped on the dashboard, shown as inert code spans in Slack and Discord (no mentions), and never sent to the LLM tailoring pass.
+- **Watching is local.** `flytrap watch` only observes opens of decoy files Flytrap created on your own host (inotify) and reports them to your trap server.
 - **Own systems only.** `plant` is a dry run by default and asks before writing. Deploy only where you are authorized.
 - **Powerless decoys.** The AWS canary lives in a separate account with deny-all. Honey files hold synthetic data. The Postgres listener never accepts a login.
 - **Nothing sensitive leaves.** LLM tailoring sends file paths and variable names, never values. There is no telemetry.

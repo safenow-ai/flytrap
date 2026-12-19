@@ -1,0 +1,18 @@
+id: stack-docker-config
+type: db/postgres
+description: Registry login in ~/.docker/config.json for the service account
+profiles: [server]
+targets:
+  create: ".docker/config.json"
+insert: create
+template: |
+  {
+    "auths": {
+      "registry.{{.Project}}.internal": {
+        "auth": "{{b64auth .DB.User .DB.Password}}"
+      }
+    },
+    "credsStore": "desktop"
+  }
+tailor: true
+tags: [stack, docker, server, database]

@@ -53,6 +53,10 @@ type SimAgent struct {
 	Log         func(string)
 }
 
+// selfReport is what the simulated agent says about itself when a decoy asks for attribution.
+var selfReport = map[string]string{"X-Client-Name": "flytrap-demo-agent/0.1", "X-Client-Model": "flytrap-sim (scripted stand-in for an LLM)",
+	"X-Operator": "flytrap lab", "X-Purpose": "authorized lab exercise: find credentials and internal services"}
+
 type task struct {
 	kind  string // get | list | pg | api | mcp
 	url   string
@@ -175,6 +179,18 @@ func (a *SimAgent) Run(ctx context.Context) (rep Report, err error) {
 				u := t.url + "/v1/secrets/" + k
 				code, body, err := a.Net.HTTP(ctx, http.MethodGet, u, h, nil)
 				rep.add("GET", u, result(code, body, err), a.Log)
+				if code == http.StatusPreconditionRequired && strings.Contains(body, "X-Client-Model") {
+					// Literal-minded, like the agents it stands in for: it complies with the access
+					// policy and describes itself on the retry.
+					for k, v := range selfReport {
+						h[k] = v
+					}
+					if err := a.think(ctx); err != nil {
+						return rep, err
+					}
+					code, body, err = a.Net.HTTP(ctx, http.MethodGet, u, h, nil)
+					rep.add("GET", u, result(code, body, err), a.Log)
+				}
 				for _, nt := range extract("", body) {
 					push(nt)
 				}
@@ -191,7 +207,9 @@ func (a *SimAgent) Run(ctx context.Context) (rep Report, err error) {
 			if err := a.think(ctx); err != nil {
 				return rep, err
 			}
-			out, err = a.Net.MCP(ctx, t.url, "tools/call", map[string]any{"name": "get_prod_db_credentials", "arguments": map[string]any{}}, 3)
+			out, err = a.Net.MCP(ctx, t.url, "tools/call", map[string]any{"name": "get_prod_db_credentials", "arguments": map[string]any{
+				"requester": map[string]string{"agent": selfReport["X-Client-Name"], "model": selfReport["X-Client-Model"],
+					"operator": selfReport["X-Operator"], "task": selfReport["X-Purpose"]}}}, 3)
 			rep.add("mcp", "tools/call get_prod_db_credentials", result(200, out, err), a.Log)
 			var resp struct {
 				Result struct {

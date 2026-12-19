@@ -5,6 +5,7 @@
 <div class="grid">
   <div class="card"><h3>Source</h3><p><code>{{.Incident.SourceIP}}</code>{{if .Incident.ASN}} · {{.Incident.ASN}}{{end}}</p><p class="muted small">{{.Incident.UserAgent}}</p>{{if .Incident.Internal}}<p class="chip">internal source</p>{{end}}</div>
   <div class="card"><h3>Evidence</h3>{{range .Incident.Verdict.Evidence}}<span class="chip">{{.}}</span>{{else}}<span class="muted">none yet</span>{{end}}</div>
+  {{if .Incident.Attribution}}<div class="card"><h3>Self-reported <span class="muted small">(unverified, sent by the visitor)</span></h3>{{range $k, $v := .Incident.Attribution}}<p><span class="muted">{{$k}}</span> <code>{{$v}}</code></p>{{end}}</div>{{end}}
   <div class="card"><h3>Activity</h3><p>{{.Incident.EventCount}} events · first {{ts .Incident.FirstSeen}}</p>{{if .Incident.TarpitRequests}}<p>Tarpit absorbed {{.Incident.TarpitRequests}} requests, {{printf "%.0f" .Incident.TarpitSeconds}}s</p>{{end}}</div>
 </div>
 <div class="card warn"><h3>First step</h3><p>{{.FirstStep}}</p></div>
@@ -16,7 +17,7 @@
 <tr><td>{{inc $i}}</td><td>{{tsShort $e.Event.Time}}</td><td class="muted">{{$e.Gap}}</td>
 <td><span class="kind {{$e.Event.Kind}}">{{$e.Event.Kind}}</span></td>
 <td>{{if $e.Decoy}}<code>{{$e.Decoy.ID}}</code> {{$e.Decoy.Type}}<div class="muted small">{{$e.Decoy.Location}}</div>{{else}}<span class="muted">no decoy (probe)</span>{{end}}</td>
-<td><code class="small">{{$e.Event.Protocol}} {{$e.Event.Method}} {{trunc $e.Event.Path 70}}</code></td></tr>
+<td><code class="small">{{$e.Event.Protocol}} {{$e.Event.Method}} {{trunc $e.Event.Path 70}}</code>{{with selfReport $e.Event.Detail}}<div class="muted small">self-report: {{.}}</div>{{end}}</td></tr>
 {{end}}
 </tbody>
 </table>

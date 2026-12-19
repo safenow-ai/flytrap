@@ -24,6 +24,9 @@ type Server interface {
 	Activate(ds []*model.Decoy) error
 	Manifest() ([]*model.Decoy, error)
 	MarkRemoved(id string) error
+	// Quiet makes the server ignore file-open reports (flytrap watch) for these decoys for d: planting
+	// and removing read and rewrite decoy files, and that must not look like an intruder reading them.
+	Quiet(ids []string, d time.Duration) error
 }
 
 // Options controls one plant run.
@@ -44,9 +47,10 @@ type Options struct {
 
 // Item is one planned decoy.
 type Item struct {
-	Pack *Pack
-	File string // relative to Root; "" for CI
-	Mode string // append | create | ci
+	Pack      *Pack
+	File      string // relative to Root; "" for CI
+	Mode      string // append | create | ci
+	AppendNew bool   // the append target may be created (pack.CreateMissing)
 }
 
 // Skip explains why a pack was not planned.
@@ -63,6 +67,7 @@ type Rendered struct {
 	Inserted    string // exact bytes added to the file (append adds a separating newline when needed)
 	Location    string
 	CreatedDirs []string
+	CreatedFile bool // append target that planting creates; removing the last decoy deletes it
 }
 
 func (o Options) wants(p *Pack) bool {
@@ -90,6 +95,10 @@ func Plan(o Options) ([]Item, []Skip) {
 			skips = append(skips, Skip{p.ID, "agent bait is off in an active dev repo: your own coding agents would trip it (use --agent-bait)"})
 			continue
 		}
+		if len(p.Requires) > 0 && !hasAny(o.Root, p.Requires) {
+			skips = append(skips, Skip{p.ID, "not this kind of app (none of " + strings.Join(p.Requires, ", ") + ")"})
+			continue
+		}
 		switch p.Insert {
 		case "ci":
 			if o.Profile == "ci" {
@@ -109,11 +118,19 @@ func Plan(o Options) ([]Item, []Skip) {
 					break
 				}
 			}
+			if found == "" && p.CreateMissing {
+				for _, g := range p.Targets.Files {
+					if !strings.ContainsAny(g, "*?[") {
+						found = filepath.ToSlash(filepath.Clean(g))
+						break
+					}
+				}
+			}
 			if found == "" {
 				skips = append(skips, Skip{p.ID, "no matching file (" + strings.Join(p.Targets.Files, ", ") + ")"})
 				continue
 			}
-			items = append(items, Item{Pack: p, File: filepath.ToSlash(found), Mode: "append"})
+			items = append(items, Item{Pack: p, File: filepath.ToSlash(found), Mode: "append", AppendNew: p.CreateMissing})
 		case "create":
 			var b bytes.Buffer
 			if err := p.create.Execute(&b, baseData(o)); err != nil {
@@ -177,7 +194,8 @@ func Render(items []Item, mats []decoys.Materials, o Options) ([]Rendered, error
 	if len(items) != len(mats) {
 		return nil, fmt.Errorf("server returned %d materials for %d decoys", len(mats), len(items))
 	}
-	files := map[string][]byte{} // working copies, so several packs can append to one file
+	files := map[string][]byte{}  // working copies, so several packs can append to one file
+	newFiles := map[string]bool{} // append targets that don't exist yet (create_missing packs)
 	var out []Rendered
 	for i, it := range items {
 		d := baseData(o)
@@ -199,10 +217,15 @@ func Render(items []Item, mats []decoys.Materials, o Options) ([]Rendered, error
 			cur, ok := files[it.File]
 			if !ok {
 				var err error
-				if cur, err = os.ReadFile(filepath.Join(o.Root, it.File)); err != nil {
+				cur, err = os.ReadFile(filepath.Join(o.Root, it.File))
+				if err != nil && !(errors.Is(err, os.ErrNotExist) && it.AppendNew) {
 					return nil, err
 				}
+				if err != nil {
+					newFiles[it.File] = true
+				}
 			}
+			r.CreatedFile = newFiles[it.File]
 			sep := ""
 			if len(cur) > 0 {
 				if !bytes.HasSuffix(cur, []byte("\n")) {
@@ -211,18 +234,13 @@ func Render(items []Item, mats []decoys.Materials, o Options) ([]Rendered, error
 				sep += "\n"
 			}
 			r.Inserted = sep + content
+			if it.AppendNew {
+				r.CreatedDirs = missingDirs(o.Root, it.File)
+			}
 			files[it.File] = append(append([]byte{}, cur...), r.Inserted...)
 		case "create":
 			r.Inserted = content
-			dir := filepath.Dir(it.File)
-			var created []string
-			for dir != "." && dir != "/" && dir != "" {
-				if _, err := os.Stat(filepath.Join(o.Root, dir)); errors.Is(err, os.ErrNotExist) {
-					created = append([]string{filepath.ToSlash(dir)}, created...)
-				}
-				dir = filepath.Dir(dir)
-			}
-			r.CreatedDirs = created
+			r.CreatedDirs = missingDirs(o.Root, it.File)
 		case "ci":
 			r.Inserted = content
 		}
@@ -230,6 +248,32 @@ func Render(items []Item, mats []decoys.Materials, o Options) ([]Rendered, error
 		out = append(out, r)
 	}
 	return out, nil
+}
+
+// hasAny reports whether any of the globs matches a file or directory under root.
+func hasAny(root string, globs []string) bool {
+	for _, g := range globs {
+		matches, _ := filepath.Glob(filepath.Join(root, g))
+		for _, m := range matches {
+			if _, err := os.Stat(m); err == nil {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// missingDirs lists the parent directories of rel that do not exist yet under root, outermost first.
+func missingDirs(root, rel string) []string {
+	dir := filepath.Dir(rel)
+	var created []string
+	for dir != "." && dir != "/" && dir != "" {
+		if _, err := os.Stat(filepath.Join(root, dir)); errors.Is(err, os.ErrNotExist) {
+			created = append([]string{filepath.ToSlash(dir)}, created...)
+		}
+		dir = filepath.Dir(dir)
+	}
+	return created
 }
 
 func location(o Options, it Item, content string) string {
@@ -254,6 +298,9 @@ func (r Rendered) Decoy(o Options) *model.Decoy {
 		File: r.File, Mode: r.Mode, Inserted: r.Inserted, CreatedDirs: r.CreatedDirs, Status: model.StatusActive,
 		Meta:   map[string]string{"description": r.Pack.Description},
 		Tokens: decoys.UsedTokens(r.Materials.Tokens, r.Content),
+	}
+	if r.CreatedFile {
+		d.Meta["created_file"] = "true"
 	}
 	if o.Profile == "ci" {
 		d.Root = ""

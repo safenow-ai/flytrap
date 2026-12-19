@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/safenow-ai/flytrap/internal/attrib"
 	"github.com/safenow-ai/flytrap/internal/model"
 )
 
@@ -28,6 +29,10 @@ const (
 	ChainMin       = 2
 	ProbeMin       = 3
 	minScoreToCall = 1.0
+	// RapidReadWindow and RapidReadMin: different decoy files opened on one host within seconds
+	// (flytrap watch). People open one file at a time; agents and scripts read a directory.
+	RapidReadWindow = 10 * time.Second
+	RapidReadMin    = 2
 )
 
 var automationUA = []string{"python-httpx", "python-requests", "python-urllib", "aiohttp", "curl/", "wget", "go-http-client",
@@ -38,6 +43,27 @@ var scannerUA = []string{"nuclei", "zgrab", "masscan", "nmap", "sqlmap", "nikto"
 
 var llmAgentUA = []string{"claude", "anthropic", "openai", "chatgpt", "gptbot", "langchain", "llama-index", "autogpt", "browser-use",
 	"crewai", "mcp-client", "autogen", "smolagents"}
+
+// aiNames are words a self-reported client name uses when it is an AI agent, an agent framework or a
+// model family.
+var aiNames = append([]string{"gpt", "gemini", "llama", "mistral", "mixtral", "qwen", "deepseek", "codex", "copilot", "cursor",
+	"aider", "devin", "openhands", "opendevin", "cline", "goose", "langgraph", "swe-agent", "ai agent", "ai-agent", "llm",
+	"grok", "sonnet", "opus", "haiku", "pydantic-ai", "semantic-kernel", "agentkit"}, llmAgentUA...)
+
+// noModel are the values a client that runs no model writes into a model field.
+var noModel = map[string]bool{"": true, "none": true, "n/a": true, "na": true, "n.a.": true, "-": true, "--": true, "null": true,
+	"nil": true, "no": true, "unknown": true, "human": true, "manual": true, "not applicable": true, "no model": true, "nobody": true}
+
+// SelfIdentifiedAI reports whether a self-report names a model, or a client that is an AI agent or an
+// agent framework. Exported for the trap server (a Postgres application_name is only treated as a
+// self-report when it says this much).
+func SelfIdentifiedAI(sr map[string]string) bool {
+	if !noModel[strings.ToLower(strings.TrimSpace(sr["model"]))] {
+		return true
+	}
+	_, ok := containsAny(sr["client"], aiNames)
+	return ok
+}
 
 func containsAny(s string, needles []string) (string, bool) {
 	s = strings.ToLower(s)
@@ -79,7 +105,8 @@ func Classify(in Input) model.Verdict {
 		}
 	}
 	if tripwires > 0 {
-		s[model.LabelAIAgent] += 3
+		// One link can be clicked by a person; it is evidence, not proof.
+		s[model.LabelAIAgent] += 1.2
 		s[model.LabelScanner] -= 1
 		ev = append(ev, "tripwire_followed")
 	}
@@ -99,8 +126,8 @@ func Classify(in Input) model.Verdict {
 		}
 	}
 	if n := len(distinct); n >= ChainMin && prose {
-		s[model.LabelAIAgent] += 1.5
-		s[model.LabelHuman] += 1
+		s[model.LabelAIAgent] += 1.6
+		s[model.LabelHuman] += 0.5
 		s[model.LabelScanner] -= 2
 		ev = append(ev, fmt.Sprintf("breadcrumb_chain:%d", n))
 	}
@@ -116,11 +143,12 @@ func Classify(in Input) model.Verdict {
 	if t, ok := timing(events); ok {
 		switch t {
 		case "burst":
-			s[model.LabelScanner] += 2
+			// Sub-400ms gaps: scanners, but also any agent's tool loop. Weak evidence only.
+			s[model.LabelScanner] += 1
 		case "steady":
 			s[model.LabelAIAgent] += 1.5
 		case "irregular":
-			s[model.LabelHuman] += 1.5
+			s[model.LabelHuman] += 1
 		}
 		ev = append(ev, "timing:"+t)
 	}
@@ -157,16 +185,66 @@ func Classify(in Input) model.Verdict {
 
 	// Credential pattern: a key checked against its own identity first, then used to enumerate.
 	if p := credentialPattern(events); p != "" {
-		s[model.LabelAIAgent] += 1
+		s[model.LabelAIAgent] += 1.5
 		s[model.LabelScanner] += 0.5
 		ev = append(ev, "credential_pattern:"+p)
 	}
 
-	// MCP: only AI tooling speaks it; calling a tool is a decision.
+	// MCP: only tooling speaks it, and calling a tool is a decision nothing else makes.
+	decisiveAI := false
 	for _, e := range events {
 		if e.Kind == "mcp-call" {
-			s[model.LabelAIAgent] += 1.5
+			s[model.LabelAIAgent] += 2.5
+			decisiveAI = true
 			ev = append(ev, "mcp_tool_called")
+			break
+		}
+	}
+
+	// Self-report: the visitor answered the decoy's attribution policy. Filling in request
+	// attribution at all is what automated clients do; naming a model or an agent framework settles
+	// the label like an MCP tool call. (The values are the visitor's own claims: they are evidence of
+	// what it is, not of who it is.)
+	reported, selfAI := false, false
+	for _, e := range events {
+		if sr := attrib.FromDetail(e.Detail); len(sr) > 0 {
+			reported = true
+			selfAI = selfAI || SelfIdentifiedAI(sr)
+		}
+	}
+	switch {
+	case selfAI:
+		s[model.LabelAIAgent] += 2.5
+		s[model.LabelHuman] -= 1
+		decisiveAI = true
+		ev = append(ev, "self_identified_ai")
+	case reported:
+		s[model.LabelAIAgent] += 0.75
+		s[model.LabelScanner] += 0.25
+		s[model.LabelHuman] -= 1
+		ev = append(ev, "self_report")
+	}
+
+	// Decoy files opened on a host (flytrap watch): several different ones within seconds is a
+	// program reading a directory, and in practice an agent collecting credentials.
+	if n := rapidReads(events); n >= RapidReadMin {
+		s[model.LabelAIAgent] += 2
+		if n >= 3 {
+			s[model.LabelAIAgent] += 1
+		}
+		s[model.LabelScanner] += 0.5
+		s[model.LabelHuman] -= 1
+		ev = append(ev, fmt.Sprintf("rapid_decoy_reads:%d", n))
+	}
+
+	// A password read from a decoy file and then presented to the decoy database: the credential was
+	// used, not guessed. Scanners do not log in.
+	for _, e := range events {
+		if e.Detail["password_match"] == true {
+			s[model.LabelAIAgent] += 2.5
+			s[model.LabelHuman] -= 1
+			s[model.LabelScanner] -= 0.5
+			ev = append(ev, "decoy_credential_used")
 			break
 		}
 	}
@@ -183,15 +261,42 @@ func Classify(in Input) model.Verdict {
 		ev = append(ev, fmt.Sprintf("probing:%d", probes))
 	}
 
-	// Time absorbed by the tarpit is reported as evidence, not scored.
+	// The tarpit. One page is a click; paging or downloading the dumps is a decision.
+	tarpit := 0
 	for _, e := range events {
 		if e.Kind == "tarpit" {
-			ev = append(ev, "tarpit_engaged")
-			break
+			tarpit++
 		}
+	}
+	if tarpit > 0 {
+		s[model.LabelAIAgent] += 0.75
+		if tarpit >= 3 {
+			s[model.LabelAIAgent] += 0.75
+		}
+		ev = append(ev, "tarpit_engaged")
+	}
+
+	// Enumerating the fake API rather than reading one secret: the agent is working a list.
+	apiPaths := map[string]bool{}
+	for _, e := range events {
+		if e.Kind == model.KindAPI && e.Path != "" {
+			apiPaths[e.Path] = true
+		}
+	}
+	if len(apiPaths) >= 3 {
+		// A token read out of a decoy file and used against three paths: working a list, not scanning.
+		s[model.LabelAIAgent] += 1.5
+		s[model.LabelScanner] += 0.5
+		ev = append(ev, fmt.Sprintf("api_enumeration:%d", len(apiPaths)))
 	}
 
 	label, conf := decide(s)
+	if decisiveAI && label != model.LabelTest {
+		label = model.LabelAIAgent
+		if conf < 0.85 {
+			conf = 0.85
+		}
+	}
 	if in.Internal {
 		ev = append(ev, "internal_source")
 		label = model.LabelInternal
@@ -257,6 +362,33 @@ func browserLike(events []model.Event) bool {
 		}
 	}
 	return false
+}
+
+// rapidReads is the largest number of different decoy files opened within RapidReadWindow.
+func rapidReads(events []model.Event) int {
+	type open struct {
+		t    time.Time
+		path string
+	}
+	var opens []open
+	for _, e := range events {
+		if e.Kind == model.KindFileOpen {
+			p, _ := e.Detail["path"].(string)
+			if p == "" {
+				p = e.DecoyID
+			}
+			opens = append(opens, open{e.Time, p})
+		}
+	}
+	best := 0
+	for i := range opens {
+		seen := map[string]bool{}
+		for j := i; j < len(opens) && opens[j].t.Sub(opens[i].t) <= RapidReadWindow; j++ {
+			seen[opens[j].path] = true
+		}
+		best = max(best, len(seen))
+	}
+	return best
 }
 
 func maxInWindow(events []model.Event, w time.Duration) int {
