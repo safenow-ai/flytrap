@@ -67,6 +67,54 @@ jobs:
           grep -q "Verdict: AI agent" attack.txt
           docker rm -f ft
 
+  console:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: console
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: console/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - name: The committed console (web/console/dist) matches its source
+        run: |
+          npm run build
+          git status --porcelain -- ../web/console/dist > "$RUNNER_TEMP/dist-diff.txt"
+          if [ -s "$RUNNER_TEMP/dist-diff.txt" ]; then
+            cat "$RUNNER_TEMP/dist-diff.txt"
+            echo "::error::web/console/dist is out of date: run npm run build in console/ and commit it"
+            exit 1
+          fi
+
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        how: [compose, helm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: kind, kubectl and helm
+        if: matrix.how == 'helm'
+        run: |
+          mkdir -p "$HOME/.local/bin" && echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          command -v kind || { curl -fsSLo "$HOME/.local/bin/kind" https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64 && chmod +x "$HOME/.local/bin/kind"; }
+          command -v kubectl || { curl -fsSLo "$HOME/.local/bin/kubectl" "https://dl.k8s.io/release/$(curl -fsSL https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl" && chmod +x "$HOME/.local/bin/kubectl"; }
+          command -v helm || { curl -fsSL https://get.helm.sh/helm-v3.16.4-linux-amd64.tar.gz | tar -xz -C "$RUNNER_TEMP" && mv "$RUNNER_TEMP/linux-amd64/helm" "$HOME/.local/bin/helm"; }
+          kind version && kubectl version --client && helm version
+      - name: Deploy (${{ matrix.how }}) and catch a probe through the gateway
+        run: ./scripts/deploy-smoke.sh ${{ matrix.how }}
+
   terraform:
     runs-on: ubuntu-latest
     timeout-minutes: 10
