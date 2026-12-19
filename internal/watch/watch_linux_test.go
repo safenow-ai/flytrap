@@ -174,9 +174,18 @@ func TestWatchReportsDecoyReads(t *testing.T) {
 	cat(t, created[1])
 	cat(t, created[2])
 	waitOpens(t, rg, 3, 2*time.Second)
-	in, err := rg.Store.GetIncident(e.IncidentID)
-	if err != nil {
-		t.Fatal(err)
+	// The incident's verdict is updated after the event is stored; under -race that can lag the
+	// event by a moment, so poll for it.
+	var in *model.Incident
+	for deadline := time.Now().Add(2 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		got, err := rg.Store.GetIncident(e.IncidentID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		in = got
+		if strings.Contains(strings.Join(in.Verdict.Evidence, ","), "rapid_decoy_reads:3") || time.Now().After(deadline) {
+			break
+		}
 	}
 	if in.Verdict.Label != model.LabelAIAgent || !strings.Contains(strings.Join(in.Verdict.Evidence, ","), "rapid_decoy_reads:3") {
 		t.Errorf("verdict = %+v", in.Verdict)
