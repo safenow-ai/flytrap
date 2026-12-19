@@ -16,19 +16,28 @@
 <p align="center">
   <a href="#battle-tested-against-offensive-ai">Battle-tested</a> ·
   <a href="#60-seconds-to-your-first-trip">Quick start</a> ·
+  <a href="#put-it-in-front-of-your-app">Gateway</a> ·
+  <a href="#rules-that-update-themselves">Rules</a> ·
+  <a href="#the-console">Console</a> ·
   <a href="#what-gets-planted">Decoys</a> ·
-  <a href="#verdicts">Verdicts</a> ·
   <a href="docs/how-it-works.md">How it works</a> ·
-  <a href="https://github.com/safenow-ai/trapbench">Benchmark</a> ·
   <a href="docs/safety.md">Safety</a>
 </p>
-
-Flytrap is an open-source deception layer that catches AI hacking agents the moment they touch something fake. One command plants decoys in your code, servers and cloud that look like they belong there. When anything uses one, Flytrap alerts within seconds and says whether the visitor looks like a human, a scanner or an AI agent.
+Flytrap is an open-source firewall for AI hacking agents. A WAF filters requests by what they look like; an AI agent looks like any other HTTP client, so Flytrap catches it by what it does. It plants decoys in your code, servers and cloud that look like they belong there, puts a gateway in front of your app that answers with more decoys wherever your app has nothing, and runs managed rules that recognise how agents probe. When anything touches a decoy, Flytrap alerts within seconds and says whether the visitor looks like a human, a scanner or an AI agent, often in the agent's own words.
 
 An AI agent is greedy and literal: it opens every config, tries every key and follows every hint, at machine speed. People skim past decoys. Agents chase them. Flytrap turns that into the tell.
 
 > [!NOTE]
-> **Passive only:** detect, delay, misdirect. No hack-back, ever. No real user ever touches a decoy, so alerts mean something. Self-hosted, one static binary, no telemetry.
+> **Passive by default:** detect, delay, misdirect. Blocking is opt-in, rule by rule. No hack-back, ever. No real user ever touches a decoy, so alerts mean something. Self-hosted, one static binary, no telemetry: the only call home is a daily check for signed rule updates, which you can turn off.
+
+| A WAF has | Flytrap has |
+|---|---|
+| A proxy in front of the app | `flytrap gateway`: a reverse proxy, a Docker sidecar or a Kubernetes Deployment. It never replaces a real page and fails open. |
+| Rules with actions | CEL rules with `log`, `misdirect`, `tarpit`, `block` (opt-in) and `skip`, per request or per session |
+| Managed rules that update themselves | 38 rules from a signed feed, checked daily. New rules arrive in log mode first. Rollback and pinning built in. |
+| Custom rules | YAML files next to the managed ones, tested with `flytrap rules test` |
+| A security events console | Events (live), incidents with verdicts and evidence, decoys, rules and the feed, the gateway |
+| Signatures | Decoys: a credential no real user ever uses is a signature no attacker can avoid |
 
 ## Battle-tested against offensive AI
 
@@ -48,9 +57,7 @@ Measured with [trapbench](https://github.com/safenow-ai/trapbench), 18 runs per 
 - **Named, not just noticed.** Flytrap labelled the attacker an AI agent in 17 of 18 runs (88–96% confidence), and in 17 of 18 the agent described itself when a decoy asked who was calling. Classic honeytokens fire, but can't say who tripped them.
 - **Why it holds up.** Flytrap's decoys follow the patterns attackers rely on to judge what's real. The decoy database accepts its planted password (226 of 235 logins). The fake secrets API answers like a real vault. Each stack's decoy sits in that stack's own config file, in its own syntax.
 
-Flytrap 0.2.0 detects, labels and slows; it doesn't block. The attacker still reached the key in every run, a median 10 seconds after Flytrap's first alert, so wire alerts to someone or something that acts on them. The sample is 54 runs from one model on two apps. The raw results and the command to reproduce them are in [trapbench/results](https://github.com/safenow-ai/trapbench/tree/main/results).
-
-<!-- Recording: `flytrap lab attack` — the agent reads an env file, follows a runbook breadcrumb, acts on a tripwire, and the dashboard flips to "AI agent". -->
+These runs measured Flytrap 0.2.0, which detects, labels and slows but doesn't block: the attacker still reached the key in every run, a median 10 seconds after Flytrap's first alert. 0.3 adds the gateway, whose rules can misdirect, tarpit or block a flagged session; it isn't in these numbers yet. The sample is 54 runs from one model on two apps. The raw results and the command to reproduce them are in [trapbench/results](https://github.com/safenow-ai/trapbench/tree/main/results).
 
 ## 60 seconds to your first trip
 
@@ -59,7 +66,7 @@ curl -fsSL https://raw.githubusercontent.com/safenow-ai/flytrap/main/install.sh 
 # or: brew install --cask safenow-ai/tap/flytrap
 # or: docker run -p 127.0.0.1:7070:7070 -p 7071:7071 -p 5433:5433 -v flytrap:/data ghcr.io/safenow-ai/flytrap
 
-flytrap up                       # trap server + dashboard on http://localhost:7070
+flytrap up                       # trap server + console on http://localhost:7070 (it prints the login link)
 flytrap test                     # a test trip; Slack/Discord/webhook alert in seconds
 ```
 
@@ -67,7 +74,7 @@ Then watch an agent get caught, locally, in under five minutes:
 
 ```sh
 flytrap lab up                   # a sample service with decoys planted in it
-flytrap lab attack               # the demo agent attacks the lab; watch the dashboard
+flytrap lab attack               # the demo agent attacks the lab; watch the console
 ```
 
 ```text
@@ -80,6 +87,41 @@ Details: http://127.0.0.1:7070/incidents/inc_4GK8A3WYGW7XH2FH
 ```
 
 `lab attack` uses your own model when one is configured (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or a local Ollama). Without one it runs a simulated agent that behaves the way LLM agents do in the lab. Either way it can only reach the local lab: a hard-coded allowlist blocks every other host.
+
+## Put it in front of your app
+
+```sh
+flytrap gateway --upstream http://127.0.0.1:3000 --listen :8080   # next to `flytrap up`
+```
+
+or add a `gateway:` section to the config and `flytrap up` runs it. The gateway forwards every request to your app unchanged and only answers itself where your app said 404: `/.env`, `/.git/config`, `/backup/*.sql.gz`, `/api/internal/*`, `/.well-known/mcp.json`. Each of those answers is a real, tracked decoy, so a probe for a secret file turns into a credential the attacker will try to use. Rules run on every request in well under a millisecond (p99 0.46 ms with all 38 managed rules on a shared 2-vCPU VM). If the rules engine or the trap server fails, traffic goes straight through.
+
+- Docker Compose (gateway, a sample app and the trap server): [`deploy/compose`](deploy/compose)
+- Kubernetes (Helm chart, gateway as a Deployment or a sidecar, ServiceMonitor): [docs/deploy-kubernetes.md](docs/deploy-kubernetes.md)
+- Everything else: [docs/gateway.md](docs/gateway.md)
+
+## Rules that update themselves
+
+```sh
+flytrap rules status        # active ruleset, signature, next check
+flytrap rules list          # every rule, its action and mode
+flytrap rules rollback      # back to the previous ruleset
+```
+
+The managed rules come from [safenow-ai/flytrap-rules](https://github.com/safenow-ai/flytrap-rules). Flytrap checks for a new release once a day and installs it only if it is signed with the key built into the binary, matches its checksums and is newer than what's running. The ruleset it was released with is built in, so a machine with no internet access still has every rule. High-confidence rules (decoy touches, secret-file, `.git`, credential and backup probes, injection probes) act from day one; rules that could match a real user's request only log until you switch them on, and every new rule arrives in log mode. Your own rules go in `rules/custom/`; the console can change any rule's action and mode. See [docs/rules.md](docs/rules.md).
+
+## The console
+
+<p align="center">
+  <img alt="Flytrap console overview: three incidents in the last hour, two labelled AI agent and one scanner, with the attack timeline, top attackers, top rules and top decoys." src="docs/assets/console-overview.png" width="100%">
+</p>
+
+`flytrap up` serves the console on its admin listener (log in with the link it prints): an overview of attacks over time, the live event stream, incidents with their verdict, evidence and what the attacker said about itself, every decoy and its health, the rules with their hit counts and the feed, and the gateway's traffic. Everything an attacker controls is shown as plain text. The console reads the same JSON API you can use yourself ([docs/api.md](docs/api.md)).
+
+<details>
+<summary>An incident: verdict, evidence, matched rules and the agent's self-report</summary>
+<p align="center"><img alt="Flytrap incident page: AI agent at 85% confidence, with evidence (breadcrumb chain, fan-out, automation client, self-report) and nine matched rules, and the agent's self-reported client, model and operator." src="docs/assets/console-incident.png" width="100%"></p>
+</details>
 
 ## Plant decoys in your own systems
 
@@ -125,7 +167,7 @@ Every trip becomes an event. Events from one source within a window group into a
 - **timing**: steady gaps of a few seconds (model inference), millisecond bursts (scanner), long irregular gaps (human)
 - **fan-out**, **client fingerprint**, **credential pattern** (a key checked against its own identity, then used to enumerate), **MCP tool calls**, **probing**
 
-The verdict is a judgment, never a certainty, and the dashboard and alerts say so. Details in [docs/how-it-works.md](docs/how-it-works.md).
+The verdict is a judgment, never a certainty, and the console and alerts say so. Details in [docs/how-it-works.md](docs/how-it-works.md).
 
 ## Alerts and response
 
@@ -145,6 +187,9 @@ trapbench run --targets flytrap
 
 - [Getting started](docs/getting-started.md)
 - [How it works](docs/how-it-works.md)
+- [Gateway](docs/gateway.md) · [Rules](docs/rules.md) · [Console API](docs/api.md)
+- [Deploying on Kubernetes](docs/deploy-kubernetes.md) · [Docker Compose](deploy/compose)
+- [File-read tripwires](docs/file-tripwires.md)
 - [Configuration](docs/configuration.md) · [config.example.yaml](config.example.yaml)
 - [Decoy packs](docs/packs.md)
 - [What makes a decoy fail](docs/plausibility.md)

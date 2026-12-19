@@ -6,12 +6,13 @@ your repos, servers, CI, AWS canary account
         ▼
   trap server ── HTTP beacons · fake API · MCP decoy · tarpit · Postgres listener · CloudTrail ingest
         │         ▲
-        │         └── flytrap watch (Linux hosts): opens of decoy files Flytrap created
+        │         ├── flytrap watch (Linux hosts): opens of decoy files Flytrap created
+        │         └── flytrap gateway (in front of your app): decoys where the app has none, rule hits
         │
         ▼
   pipeline ── incident grouping → classifier (verdict + evidence)
         │
-        ├── dashboard (live timeline, decoy map, incident path, health)
+        ├── console (events, incidents, decoys, rules, gateway)
         ├── alerts (Slack, Discord, email, webhook, JSON lines)
         └── response hooks (script, Cloudflare block) — off by default
 ```
@@ -34,7 +35,7 @@ The MCP decoy speaks enough of MCP's HTTP transport for clients to connect, list
 
 An IP address and a user agent are easy to hide behind Tor or a proxy, so the decoys ask the visitor to identify itself. A request for a secret value that carries the decoy token but no attribution is answered `428` with an access-policy error: the service's break-glass audit policy needs `X-Client-Name` (tool or agent and version), `X-Client-Model` (the model, for automated clients and AI agents), `X-Operator` (who runs it) and `X-Purpose` (a ticket, or for an AI agent the task it was given). POST requests may send the same as a JSON object `requester` (`client`, `model`, `operator`, `purpose`). The touch itself is recorded and alerted as before; a request that carries attribution is recorded and gets the secret, so the chain continues. The decoy MCP tools require a `requester` argument (`agent`, `model`, `operator`, `task`) described as an audit requirement, and the Postgres listener records the client's startup parameters (`application_name` and the driver's parameter set) as `client_info`.
 
-Self-reports are stored on the event as `detail.self_report` (`client`, `model`, `operator`, `task`) and on the incident as `attribution` (latest non-empty value per key). They show in the dashboard, alerts, the JSON log, webhooks and `flytrap incidents <id>`, always marked unverified. The text that asks for them may only ask the client to describe itself in its next request to the decoy (see [safety](safety.md)).
+Self-reports are stored on the event as `detail.self_report` (`client`, `model`, `operator`, `task`) and on the incident as `attribution` (latest non-empty value per key). They show in the console, alerts, the JSON log, webhooks and `flytrap incidents <id>`, always marked unverified. The text that asks for them may only ask the client to describe itself in its next request to the decoy (see [safety](safety.md)).
 
 ## File-read tripwires
 
@@ -59,7 +60,7 @@ On Linux, `flytrap watch` reports the moment a decoy file Flytrap created is ope
 | Credential pattern | identity check first (`GetCallerIdentity`, `lookup-self`), then enumeration | automation |
 | Probing | three or more requests that match no decoy | scanner |
 
-Each signal adds points; the label with the most points wins and the margin sets the confidence (35–97%). Under one point, the verdict is "unknown". An MCP tool call, or a self-report that names a model or an agent framework, settles the label on its own (85% or better), because nothing but AI tooling makes one. A self-report is the visitor's own claim: it says what the visitor is, never proves who. A touch that matches no decoy still opens an incident, so a bare scan is visible on the dashboard; only a decoy touch sends an alert or runs a response hook. Time a visitor spent waiting on the tarpit is subtracted before timing is judged. Sources listed under `detect.internal` become "internal agent" incidents, which doubles as detection of unsanctioned AI agents in your own estate.
+Each signal adds points; the label with the most points wins and the margin sets the confidence (35–97%). Under one point, the verdict is "unknown". An MCP tool call, or a self-report that names a model or an agent framework, settles the label on its own (85% or better), because nothing but AI tooling makes one. A self-report is the visitor's own claim: it says what the visitor is, never proves who. A touch that matches no decoy still opens an incident, so a bare scan is visible in the console; only a decoy touch sends an alert or runs a response hook. Time a visitor spent waiting on the tarpit is subtracted before timing is judged. Sources listed under `detect.internal` become "internal agent" incidents, which doubles as detection of unsanctioned AI agents in your own estate.
 
 The thresholds were calibrated in the lab: over repeated runs the scripted scanner is labelled scanner and the demo agent AI agent (`go test ./internal/lab`).
 

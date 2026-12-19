@@ -17,7 +17,7 @@ flytrap up
 
 | Listener | Default | What it is |
 |---|---|---|
-| Dashboard and admin API | `127.0.0.1:7070` | keep it on loopback or a private network |
+| Console and admin API | `127.0.0.1:7070` | keep it on loopback or a private network |
 | Trap | `0.0.0.0:7071` | beacons, fake API, MCP decoy, tarpit, CloudTrail ingest |
 | Postgres | `0.0.0.0:5433` | answers every login with an authentication failure |
 
@@ -30,7 +30,7 @@ As a service: see `deploy/systemd/flytrap.service`. In Docker:
 ```sh
 docker run -d --name flytrap -p 127.0.0.1:7070:7070 -p 7071:7071 -p 5433:5433 \
   -e FLYTRAP_PUBLIC_URL=https://ops-internal.example.com -v flytrap:/data ghcr.io/safenow-ai/flytrap
-docker logs flytrap   # prints the dashboard login link
+docker logs flytrap   # prints the console login link
 ```
 
 ## Check alerts

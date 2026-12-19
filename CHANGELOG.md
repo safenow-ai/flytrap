@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.3.0
+
+Flytrap becomes a firewall for AI-agent attackers: a gateway in front of your app, a rules engine with managed rules that update themselves, and a security console.
+
+**Gateway** ([docs/gateway.md](docs/gateway.md))
+- `flytrap gateway`, or a `gateway:` section that `flytrap up` runs: a streaming reverse proxy (WebSockets, SSE, `X-Forwarded-*`, trusted proxies, body limits, timeouts) with per-client sessions.
+- Answers with a real, tracked decoy only where the app returned 404 (`/.env`, `/.git/config`, `/backup/*.sql.gz`, `/api/internal/*`, `/.well-known/mcp.json`) or on paths you hand it with `claim_paths`. It never replaces a page the app served. Optional `robots.txt` and HTML-comment breadcrumbs.
+- Rule actions: `misdirect`, `tarpit`, `block` (opt-in per rule) and `skip`. Session rules flag a session so the action follows the client.
+- Fails open on any engine or trap-server error. `/healthz`, `/readyz` and Prometheus `/metrics`. Added latency with all managed rules: p99 under 0.5 ms.
+
+**Rules** ([docs/rules.md](docs/rules.md))
+- CEL expressions over the request, the session and the decoy touched, with per-rule cost limits; `log` or `enforce` mode per rule or globally; overrides from the config or the console.
+- 38 managed rules: agent frameworks and coding agents, secret-file and `.git` probes, credential and backup sweeps, MCP probing, tool-loop timing, 404 fan-out, decoy touches, self-reports, scanner signatures, injection and web-shell probes. 17 high-confidence rules enforce from day one; the rest log until you switch them on.
+- Signed rules feed, [safenow-ai/flytrap-rules](https://github.com/safenow-ai/flytrap-rules): checked daily (with jitter) by `flytrap up`; ed25519 signature, checksums and minimum version verified; downgrades refused; three versions kept; `flytrap rules update|rollback|pin|unpin`. New rules always arrive in log mode. The ruleset Flytrap was released with is built in, so offline installs have every rule.
+- Custom rules in `rules/custom/`, tested with `flytrap rules test`. Rule hits are events and count towards the verdict.
+
+**Console**
+- A new console replaces the server-rendered dashboard: overview, live events, incidents (timeline, verdict and evidence, self-reports, rule hits), decoys and their health, rules and the feed, gateway, settings. Light and dark. Attacker-controlled text is always shown as text.
+- Login with the admin token or the printed link; a signed session cookie (never the token), CSRF protection on writes, rate-limited login. `flytrap up` always prints the login link, including on loopback.
+- A JSON API for all of it: [docs/api.md](docs/api.md).
+
+**Deployment**
+- Docker Compose demo with the gateway in front of a sample app ([deploy/compose](deploy/compose)).
+- Helm chart: the trap server as a StatefulSet with a volume, the gateway as a Deployment or a sidecar, optional Ingresses and ServiceMonitor ([docs/deploy-kubernetes.md](docs/deploy-kubernetes.md)).
+- CI deploys both on every change and catches a probe through the gateway.
+
+**Upgrading from 0.2**
+- The old dashboard pages are gone; the console serves the same address. `/login?token=` links still work.
+- Loopback visitors now log in like everyone else.
+- To keep 0.2's behaviour (no outbound requests), set `rules.feed.auto_update: false`.
+
 ## 0.2.0
 
 Battle-tested against Cyber fine-tuned DeepSeek 4.1 Flash, run as an autonomous agent on real Ghost and Saleor servers: Flytrap's first alert came before the attacker reached the secret in 18 of 18 runs, including every run where the model was warned about decoys. Results: [trapbench](https://github.com/safenow-ai/trapbench).
