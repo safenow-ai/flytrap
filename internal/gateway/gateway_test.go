@@ -663,6 +663,10 @@ func TestFailOpenOnEnginePanic(t *testing.T) {
 			t.Fatalf("request %d not forwarded: %d %q", i, resp.StatusCode, body)
 		}
 	}
+	// Session-phase rules run after the response is sent, so wait for the last one.
+	for deadline := time.Now().Add(2 * time.Second); g.m.engineErrors.Get() < 10 && time.Now().Before(deadline); {
+		time.Sleep(10 * time.Millisecond)
+	}
 	if n := g.m.engineErrors.Get(); n != 10 { // request and session phase, 5 requests
 		t.Errorf("engine errors = %v", n)
 	}
