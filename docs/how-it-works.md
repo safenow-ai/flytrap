@@ -58,6 +58,7 @@ On Linux, `flytrap watch` reports the moment a decoy file Flytrap created is ope
 | Fan-out | three or more decoys within 10 minutes | AI agent or scanner |
 | Client fingerprint | HTTP library user agent, scanner user agent, browser headers | automation / scanner / human |
 | Credential pattern | identity check first (`GetCallerIdentity`, `lookup-self`), then enumeration | automation |
+| Rule hit (`rule:<id>`) | a gateway rule matched (in `log` or `enforce` mode) | the labels the rule names as its `evidence`, weighted by its `score` ([rules.md](rules.md)) |
 | Probing | three or more requests that match no decoy | scanner |
 
 Each signal adds points; the label with the most points wins and the margin sets the confidence (35–97%). Under one point, the verdict is "unknown". An MCP tool call, or a self-report that names a model or an agent framework, settles the label on its own (85% or better), because nothing but AI tooling makes one. A self-report is the visitor's own claim: it says what the visitor is, never proves who. A touch that matches no decoy still opens an incident, so a bare scan is visible in the console; only a decoy touch sends an alert or runs a response hook. Time a visitor spent waiting on the tarpit is subtracted before timing is judged. Sources listed under `detect.internal` become "internal agent" incidents, which doubles as detection of unsanctioned AI agents in your own estate.
