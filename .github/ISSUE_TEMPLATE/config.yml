@@ -3,6 +3,9 @@ contact_links:
   - name: Report a security vulnerability
     url: https://github.com/safenow-ai/flytrap/security/advisories/new
     about: Please report vulnerabilities privately, not as public issues.
+  - name: A managed rule matched real traffic, or missed an attack
+    url: https://github.com/safenow-ai/flytrap-rules/issues/new/choose
+    about: Managed rules live in safenow-ai/flytrap-rules.
   - name: Questions and ideas
     url: https://github.com/safenow-ai/flytrap/discussions
     about: Ask how to use Flytrap, share a deployment, or float an idea.

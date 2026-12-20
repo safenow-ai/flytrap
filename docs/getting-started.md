@@ -19,7 +19,7 @@ flytrap up
 |---|---|---|
 | Console and admin API | `127.0.0.1:7070` | keep it on loopback or a private network |
 | Trap | `0.0.0.0:7071` | beacons, fake API, MCP decoy, tarpit, CloudTrail ingest |
-| Postgres | `0.0.0.0:5433` | answers every login with an authentication failure |
+| Postgres | `0.0.0.0:5433` | the decoy database: accepts only the passwords Flytrap planted, then answers a client's first queries; refuses everything else |
 
 Decoys point at `trap.public_url`. Set it to a hostname or IP of your own that the places you plant decoys can reach, for example `https://ops-internal.example.com`. Data (SQLite database, admin token, JSON log) lives in `~/.flytrap` or `$FLYTRAP_HOME`.
 
@@ -32,6 +32,10 @@ docker run -d --name flytrap -p 127.0.0.1:7070:7070 -p 7071:7071 -p 5433:5433 \
   -e FLYTRAP_PUBLIC_URL=https://ops-internal.example.com -v flytrap:/data ghcr.io/safenow-ai/flytrap
 docker logs flytrap   # prints the console login link
 ```
+
+## Open the console
+
+`flytrap up` prints a login link (`http://127.0.0.1:7070/login?token=…`). Open it, or open the console and paste the admin token from `$FLYTRAP_HOME/admin.token`. The console shows the overview, the live event stream, incidents with their verdicts, decoys, rules and the gateway. It is on the admin listener, so keep that private (a reverse proxy with your own auth, a VPN or an SSH tunnel if you need it from elsewhere).
 
 ## Check alerts
 
@@ -77,6 +81,37 @@ flytrap watch            # alert the moment a decoy file Flytrap created on this
 ```
 
 A decoy normally trips when it is used; `flytrap watch` also catches an agent that only reads it. It watches only files that exist solely as decoys, never your own files that a decoy was appended to. Keep it running under your process supervisor. See [file-read tripwires](file-tripwires.md) for the caveats.
+
+## Put the gateway in front of your app
+
+Decoys in your files catch an attacker who is already inside. The gateway also catches one probing your website: it forwards every request to your app and answers with a decoy only where your app answered 404.
+
+```yaml
+# ~/.flytrap/config.yaml
+gateway:
+  listen: 0.0.0.0:8080
+  upstream: http://127.0.0.1:3000   # your app
+```
+
+Restart `flytrap up` and send your traffic to port 8080 (or put the gateway behind your load balancer, and list it in `gateway.trusted_proxies`). Then try it:
+
+```sh
+curl -s localhost:8080/        # your app, unchanged
+curl -s localhost:8080/.env    # your app has none, so this is a decoy; the console shows the touch
+```
+
+To run the gateway on its own next to the app, in Docker Compose or on Kubernetes, see [gateway.md](gateway.md), [`deploy/compose`](../deploy/compose) and [deploy-kubernetes.md](deploy-kubernetes.md).
+
+## Rules
+
+The gateway runs the managed rules that come with Flytrap and update themselves daily from [safenow-ai/flytrap-rules](https://github.com/safenow-ai/flytrap-rules):
+
+```sh
+flytrap rules status     # active ruleset, signature, next check
+flytrap rules list       # every rule, its action and mode
+```
+
+High-confidence rules act from day one; the rest only log until you switch them on in the console's Rules page or with `rules.overrides`. Nothing blocks unless you opt in per rule. Write your own in `$FLYTRAP_HOME/rules/custom/`. See [rules.md](rules.md).
 
 ## The lab
 

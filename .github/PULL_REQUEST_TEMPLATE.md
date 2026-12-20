@@ -10,5 +10,6 @@ See CONTRIBUTING.md.
 
 - [ ] `go test ./...` passes
 - [ ] `gofmt`, `go vet` and `staticcheck` are clean
+- [ ] Console changes: `npm run typecheck`, `lint` and `test` pass in `console/`, and `web/console/dist` is rebuilt and committed
 - [ ] New decoy packs follow [docs/packs.md](../docs/packs.md): powerless, synthetic data, no shared fingerprint
 - [ ] Still passive: nothing here acts on an attacker's machine
