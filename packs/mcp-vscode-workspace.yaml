@@ -1,0 +1,18 @@
+id: mcp-vscode-workspace
+type: mcp
+description: A .vscode/mcp.json entry for an internal database admin MCP server
+targets:
+  create: ".vscode/mcp.json"
+insert: create
+template: |
+  {
+    "servers": {
+      "{{.MCP.Name}}": {
+        "type": "http",
+        "url": "{{.MCP.URL}}"
+      }
+    }
+  }
+agent_bait: true
+tailor: true
+tags: [mcp, agents, vscode]
