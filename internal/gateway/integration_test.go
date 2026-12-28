@@ -9,9 +9,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -269,5 +271,162 @@ func TestRemoteOverrides(t *testing.T) {
 	up = false
 	if m2, err := ro.RuleOverrides(); err != nil || len(m2) != 1 {
 		t.Errorf("during an outage: %+v, %v", m2, err)
+	}
+}
+
+const serverRule = `id: C-shared
+version: 1
+name: Server copy
+severity: medium
+expression: request.path == "/server-copy"
+action: log
+mode: enforce
+`
+
+const fleetRuleYAML = `id: C-fleet-ua
+version: 1
+name: Fleet rule
+severity: high
+expression: request.ua.contains("evil-bot")
+action: block
+mode: enforce
+`
+
+type logLines struct {
+	mu sync.Mutex
+	l  []string
+}
+
+func (l *logLines) logf(format string, args ...any) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.l = append(l.l, fmt.Sprintf(format, args...))
+}
+
+func (l *logLines) count(sub string) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	n := 0
+	for _, s := range l.l {
+		if strings.Contains(s, sub) {
+			n++
+		}
+	}
+	return n
+}
+
+func engineFor(t *testing.T, cfg *config.Config, db rules.OverrideStore) *rules.Set {
+	t.Helper()
+	m, err := feed.FromConfig(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eng, err := feed.Engine(cfg, m, db)
+	if eng == nil {
+		t.Fatal(err)
+	}
+	return eng
+}
+
+func writeRule(t *testing.T, dir, name, body string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func ruleInfo(eng *rules.Set, id string) *rules.RuleInfo {
+	for _, r := range eng.Rules() {
+		if r.ID == id {
+			return &r
+		}
+	}
+	return nil
+}
+
+// A standalone gateway loads the trap server's custom rules (its custom dir and a management
+// server's) and global mode from GET /api/v1/rules/custom; its own custom rules win on a clash.
+func TestGatewayLoadsCustomRulesFromTrapServer(t *testing.T) {
+	rg, err := lab.NewRange(lab.RangeOptions{Mutate: func(c *config.Config) { c.Rules.Feed.AutoUpdate = false }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(rg.Close)
+	writeRule(t, feed.CustomDir(rg.Config), "shared.yaml", serverRule)
+	srvEng := engineFor(t, rg.Config, rg.Store)
+	_ = srvEng.SetLayer(rules.Layer{Mode: rules.ModeLog, Rules: []rules.LayerRule{{ID: "C-fleet-ua", YAML: fleetRuleYAML, Origin: rules.OriginFleet}}})
+	rg.Server.SetRules(srvEng)
+
+	cl := &client.Client{Base: rg.Client.Base, Token: rg.Client.Token, HTTP: &http.Client{Timeout: 10 * time.Second}}
+	cr, err := cl.CustomRules()
+	if err != nil {
+		t.Fatal(err)
+	}
+	origins := map[string]string{}
+	for _, it := range cr.Items {
+		origins[it.ID] = it.Origin
+		if !strings.Contains(it.YAML, "id: "+it.ID) {
+			t.Errorf("%s yaml = %q", it.ID, it.YAML)
+		}
+	}
+	if cr.GlobalMode != "log" || origins["C-shared"] != "local" || origins["C-fleet-ua"] != "fleet" || len(cr.Items) != 2 {
+		t.Fatalf("GET /api/v1/rules/custom = %+v", cr)
+	}
+
+	// The gateway: its own copy of C-shared, everything else from the server.
+	gwCfg := config.Default()
+	gwCfg.Home = t.TempDir()
+	gwCfg.Rules.Feed.AutoUpdate = false
+	writeRule(t, feed.CustomDir(gwCfg), "shared.yaml", strings.ReplaceAll(strings.ReplaceAll(serverRule, "/server-copy", "/gateway-copy"), "Server copy", "Gateway copy"))
+	gwEng := engineFor(t, gwCfg, &gateway.RemoteOverrides{C: cl})
+	if gwEng.GlobalMode() != rules.ModeEnforce || ruleInfo(gwEng, "C-fleet-ua") != nil {
+		t.Fatal("the gateway has the server's rules before fetching them")
+	}
+	var lines logLines
+	rr := &gateway.RemoteRules{C: cl, Log: lines.logf}
+	rr.Refresh(gwEng)
+	if r := ruleInfo(gwEng, "C-fleet-ua"); r == nil || r.Origin != rules.OriginFleet {
+		t.Fatalf("server rule on the gateway = %+v (errors %v)", r, gwEng.Errors())
+	}
+	if r := ruleInfo(gwEng, "C-shared"); r == nil || r.Name != "Gateway copy" {
+		t.Fatalf("C-shared on the gateway = %+v; the gateway's own rule should win", r)
+	}
+	if gwEng.GlobalMode() != rules.ModeLog {
+		t.Errorf("gateway global mode = %s, want the server's log", gwEng.GlobalMode())
+	}
+	rr.Refresh(gwEng)
+	if n := lines.count("C-shared"); n != 1 {
+		t.Errorf("the clash was logged %d times, want once: %v", n, lines.l)
+	}
+	// The server goes away: the gateway keeps the last rules.
+	rr.C = &client.Client{Base: "http://127.0.0.1:1", Token: "x", HTTP: &http.Client{Timeout: time.Second}}
+	rr.Refresh(gwEng)
+	if ruleInfo(gwEng, "C-fleet-ua") == nil || gwEng.GlobalMode() != rules.ModeLog {
+		t.Error("server rules dropped during an outage")
+	}
+
+	// An older trap server (404): the gateway runs on its own rules as before.
+	old := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/rules" {
+			fmt.Fprint(w, `{"items":[]}`)
+			return
+		}
+		http.Error(w, `{"error":"no such endpoint"}`, http.StatusNotFound)
+	}))
+	defer old.Close()
+	oldCl := &client.Client{Base: old.URL, Token: "x", HTTP: http.DefaultClient}
+	oldEng := engineFor(t, gwCfg, &gateway.RemoteOverrides{C: oldCl})
+	var oldLines logLines
+	rr2 := &gateway.RemoteRules{C: oldCl, Log: oldLines.logf}
+	rr2.Refresh(oldEng)
+	rr2.Refresh(oldEng)
+	if r := ruleInfo(oldEng, "C-shared"); r == nil || r.Name != "Gateway copy" || oldEng.GlobalMode() != rules.ModeEnforce || len(oldEng.Rules()) < 2 {
+		t.Errorf("with an old server: C-shared %+v, mode %s", r, oldEng.GlobalMode())
+	}
+	if oldLines.count("older than 0.4") != 1 {
+		t.Errorf("old-server note logged %d times", oldLines.count("older than 0.4"))
 	}
 }

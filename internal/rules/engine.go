@@ -50,17 +50,20 @@ type Set struct {
 	opts   Options
 	mu     sync.Mutex // serialises Reload
 	cur    atomic.Pointer[compiled]
+	layer  atomic.Pointer[Layer]
 	progMu sync.Mutex
 	progs  map[string]*Program // compiled expressions, reused across reloads
 }
 
 type compiled struct {
-	all     []*crule
-	byPhase map[string][]*crule // enforced skip rules first, then by ID
-	errs    []string
-	version string
-	managed []*Rule // last good managed rules (kept if the feed fails on a later reload)
-	fp      string
+	all      []*crule
+	byPhase  map[string][]*crule // enforced skip rules first, then by ID
+	errs     []string
+	loadErrs []LoadError
+	mode     string // effective global mode
+	version  string
+	managed  []*Rule // last good managed rules (kept if the feed fails on a later reload)
+	fp       string
 }
 
 type crule struct {
@@ -71,6 +74,7 @@ type crule struct {
 	mode      string
 	simulated bool
 	override  *Override
+	fleet     *Override
 	errors    atomic.Int64
 }
 
@@ -160,8 +164,8 @@ func (s *Set) Rules() []RuleInfo {
 			mode = ModeLog
 		}
 		out = append(out, RuleInfo{ID: r.ID, Version: r.Version, Name: r.Name, Description: r.Description,
-			Severity: r.Severity, Phase: r.Phase, Source: r.Source, Action: cr.action, Mode: mode,
-			Enabled: cr.enabled, DefaultAction: r.Action, DefaultMode: r.Mode, Override: cr.override,
+			Severity: r.Severity, Phase: r.Phase, Source: r.Source, Origin: r.Origin, Action: cr.action, Mode: mode,
+			Enabled: cr.enabled, DefaultAction: r.Action, DefaultMode: r.Mode, Override: cr.override, FleetOverride: cr.fleet,
 			Expression: r.Expression, Evidence: r.Evidence, Score: r.Score, Tags: r.Tags, References: r.References,
 			File: r.File, Errors: cr.errors.Load(), Cost: cr.prg.Cost})
 	}
@@ -198,22 +202,63 @@ func (s *Set) Version() string {
 	return ""
 }
 
-// GlobalMode is rules.mode: enforce (each rule's mode applies) or log (everything simulate-only).
-func (s *Set) GlobalMode() string { return s.opts.Mode }
+// GlobalMode is the effective rules.mode: enforce (each rule's mode applies) or log (everything
+// simulate-only). A layer's mode (a management server's global_mode) replaces the configured one.
+func (s *Set) GlobalMode() string {
+	if c := s.cur.Load(); c != nil && c.mode != "" {
+		return c.mode
+	}
+	return s.opts.Mode
+}
 
-// Reload re-reads managed rules, custom rules and overrides, and swaps them in. It always installs
-// what loaded; the error lists what was skipped.
+// loader collects what a reload skipped, as messages and as structured errors.
+type loader struct{ next *compiled }
+
+func (l loader) add(le LoadError, msg string) {
+	l.next.errs = append(l.next.errs, msg)
+	l.next.loadErrs = append(l.next.loadErrs, le)
+}
+
+// addErr records an error from ParseRules / LoadDir.
+func (l loader) addErr(err error) {
+	var pe *ParseError
+	if errors.As(err, &pe) {
+		l.add(LoadError{ID: pe.ID, File: filepath.Base(pe.File), Error: pe.Err.Error()}, err.Error())
+		return
+	}
+	l.add(LoadError{Error: err.Error()}, err.Error())
+}
+
+func baseName(f string) string {
+	if f == "" {
+		return ""
+	}
+	return filepath.Base(f)
+}
+
+// Reload re-reads managed rules, custom rules, the layer and overrides, and swaps them in. It
+// always installs what loaded; the error lists what was skipped.
 func (s *Set) Reload() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	prev := s.cur.Load()
-	next := &compiled{byPhase: map[string][]*crule{}, fp: s.fingerprint()}
+	layer := s.CurrentLayer()
+	next := &compiled{byPhase: map[string][]*crule{}, fp: s.fingerprint(), mode: s.opts.Mode}
+	ld := loader{next}
+	if layer.Mode != "" {
+		if layer.Mode == ModeEnforce || layer.Mode == ModeLog {
+			next.mode = layer.Mode
+		} else {
+			ld.add(LoadError{Error: fmt.Sprintf("global mode %q: want enforce or log (ignored)", layer.Mode)},
+				fmt.Sprintf("layer: global mode %q: want enforce or log (ignored)", layer.Mode))
+		}
+	}
 
 	var managed []*Rule
 	if s.opts.Managed != nil {
 		ms, err := s.opts.Managed()
 		if err != nil {
-			next.errs = append(next.errs, "managed rules: "+err.Error())
+			ld.add(LoadError{Error: "managed rules: " + err.Error()}, "managed rules: "+err.Error())
 			if prev != nil {
 				managed, next.version = prev.managed, prev.version
 			}
@@ -227,8 +272,11 @@ func (s *Set) Reload() error {
 			for _, p := range paths {
 				rs, err := ParseRules(ms.Files[p], p, SourceManaged)
 				if err != nil {
-					next.errs = append(next.errs, err.Error())
+					ld.addErr(err)
 					continue
+				}
+				for _, r := range rs {
+					r.Origin = OriginLocal
 				}
 				managed = append(managed, rs...)
 			}
@@ -237,31 +285,77 @@ func (s *Set) Reload() error {
 	next.managed = managed
 	custom, errs := LoadDir(s.opts.CustomDir, SourceCustom)
 	for _, err := range errs {
-		next.errs = append(next.errs, err.Error())
+		ld.addErr(err)
+	}
+	for _, r := range custom {
+		r.Origin = OriginLocal
+	}
+	var extra []*Rule // the layer's rules: never replace a managed or local custom rule
+	if layer.Dir != "" {
+		rs, errs := LoadDir(layer.Dir, SourceCustom)
+		for _, err := range errs {
+			ld.addErr(err)
+		}
+		for _, r := range rs {
+			r.Origin = OriginFleet
+		}
+		extra = append(extra, rs...)
+	}
+	for _, lr := range layer.Rules {
+		rs, err := ParseRules([]byte(lr.YAML), lr.ID+".yaml", SourceCustom)
+		if err == nil && (len(rs) != 1 || rs[0].ID != lr.ID) {
+			err = &ParseError{File: lr.ID + ".yaml", ID: lr.ID, Err: fmt.Errorf("want exactly one rule with id %s", lr.ID)}
+		}
+		if err != nil {
+			ld.addErr(err)
+			continue
+		}
+		rs[0].Origin = lr.Origin
+		if rs[0].Origin == "" {
+			rs[0].Origin = OriginFleet
+		}
+		extra = append(extra, rs[0])
 	}
 
 	overrides, err := s.overrides()
 	if err != nil {
-		next.errs = append(next.errs, "overrides: "+err.Error())
+		ld.add(LoadError{Error: "overrides: " + err.Error()}, "overrides: "+err.Error())
 	}
 
-	seen := map[string]bool{}
-	used := map[string]bool{}
-	for _, r := range append(append([]*Rule(nil), managed...), custom...) {
-		if seen[r.ID] {
-			next.errs = append(next.errs, fmt.Sprintf("%s: duplicate rule id %s (skipped)", r.File, r.ID))
+	seen := map[string]*Rule{}
+	all := append(append(append([]*Rule(nil), managed...), custom...), extra...)
+	for i, r := range all {
+		if first, dup := seen[r.ID]; dup {
+			msg := fmt.Sprintf("%s: duplicate rule id %s (skipped)", r.File, r.ID)
+			why := "duplicate rule id (skipped)"
+			if i >= len(managed)+len(custom) && first.Origin == OriginLocal {
+				msg = fmt.Sprintf("%s: %s is also a local rule (%s); the local rule wins", r.File, r.ID, first.File)
+				why = ErrLocalWins
+			}
+			ld.add(LoadError{ID: r.ID, File: baseName(r.File), Error: why}, msg)
 			continue
 		}
-		seen[r.ID] = true
+		seen[r.ID] = r
 		prg, err := s.program(r.Expression)
 		if err != nil {
-			next.errs = append(next.errs, fmt.Sprintf("%s: %s: %v", r.File, r.ID, err))
+			ld.add(LoadError{ID: r.ID, File: baseName(r.File), Error: err.Error()}, fmt.Sprintf("%s: %s: %v", r.File, r.ID, err))
 			continue
 		}
 		cr := &crule{rule: r, prg: prg, enabled: true, action: r.Action, mode: r.Mode}
-		if ov, ok := overrides[r.ID]; ok {
+		ov, hasOv := overrides[r.ID]
+		if lo, ok := layer.Overrides[r.ID]; ok && !lo.Empty() {
+			if err := checkOverride(lo); err != nil {
+				ld.add(LoadError{ID: r.ID, Error: "fleet override: " + err.Error() + " (ignored)"},
+					fmt.Sprintf("fleet override %s: %v (ignored)", r.ID, err))
+			} else {
+				f := lo
+				cr.fleet = &f
+				ov, hasOv = merge(ov, lo), true
+			}
+		}
+		if hasOv {
 			if err := checkOverride(ov); err != nil {
-				next.errs = append(next.errs, fmt.Sprintf("override %s: %v (ignored)", r.ID, err))
+				ld.add(LoadError{ID: r.ID, Error: "override: " + err.Error() + " (ignored)"}, fmt.Sprintf("override %s: %v (ignored)", r.ID, err))
 			} else {
 				o := ov
 				cr.override = &o
@@ -276,9 +370,8 @@ func (s *Set) Reload() error {
 				}
 			}
 		}
-		cr.simulated = cr.mode == ModeLog || s.opts.Mode == ModeLog
+		cr.simulated = cr.mode == ModeLog || next.mode == ModeLog
 		next.all = append(next.all, cr)
-		used[r.ID] = true
 	}
 	sort.Slice(next.all, func(i, j int) bool { return next.all[i].rule.ID < next.all[j].rule.ID })
 	for _, cr := range next.all {
@@ -297,6 +390,20 @@ func (s *Set) Reload() error {
 		return errors.New(strings.Join(next.errs, "; "))
 	}
 	return nil
+}
+
+// merge returns base with every field set in top replacing it.
+func merge(base, top Override) Override {
+	if top.Enabled != nil {
+		base.Enabled = top.Enabled
+	}
+	if top.Action != nil {
+		base.Action = top.Action
+	}
+	if top.Mode != nil {
+		base.Mode = top.Mode
+	}
+	return base
 }
 
 func (s *Set) program(expr string) (*Program, error) {
@@ -341,17 +448,7 @@ func (s *Set) overrides() (map[string]Override, error) {
 		return out, err
 	}
 	for id, o := range db {
-		m := out[id]
-		if o.Enabled != nil {
-			m.Enabled = o.Enabled
-		}
-		if o.Action != nil {
-			m.Action = o.Action
-		}
-		if o.Mode != nil {
-			m.Mode = o.Mode
-		}
-		out[id] = m
+		out[id] = merge(out[id], o)
 	}
 	return out, nil
 }
@@ -433,8 +530,11 @@ func (s *Set) fingerprint() string {
 	if s.opts.Fingerprint != nil {
 		b.WriteString(s.opts.Fingerprint())
 	}
-	if s.opts.CustomDir != "" {
-		_ = filepath.WalkDir(s.opts.CustomDir, func(p string, d os.DirEntry, err error) error {
+	for _, dir := range []string{s.opts.CustomDir, s.CurrentLayer().Dir} {
+		if dir == "" {
+			continue
+		}
+		_ = filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
 			if err != nil || d.IsDir() {
 				return nil
 			}
@@ -447,8 +547,8 @@ func (s *Set) fingerprint() string {
 	return b.String()
 }
 
-// Watch reloads whenever the managed bundle (Options.Fingerprint) or the custom rules directory
-// changes, checking every interval until ctx ends. logf reports reloads and errors.
+// Watch reloads whenever the managed bundle (Options.Fingerprint), the custom rules directory or
+// the layer's directory changes, checking every interval until ctx ends. logf reports reloads and errors.
 func (s *Set) Watch(ctx context.Context, every time.Duration, logf func(string, ...any)) {
 	t := time.NewTicker(every)
 	defer t.Stop()

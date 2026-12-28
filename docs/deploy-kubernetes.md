@@ -132,7 +132,7 @@ containers:
   - name: app
     # ... listens on 3000
   - name: flytrap-gateway
-    image: ghcr.io/safenow-ai/flytrap:0.3.0
+    image: ghcr.io/safenow-ai/flytrap:0.4.0
     args: ["gateway"]
     env:
       - {name: FLYTRAP_HOME, value: /data}

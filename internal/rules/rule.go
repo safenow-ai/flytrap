@@ -36,7 +36,27 @@ type Rule struct {
 
 	File   string `yaml:"-" json:"file,omitempty"`
 	Source string `yaml:"-" json:"source"`
+	// Origin is where the rule came from: local (the feed or the custom rules directory) or fleet
+	// (delivered by a management server, docs/fleet.md). A standalone gateway keeps the origin the
+	// trap server reported.
+	Origin string `yaml:"-" json:"origin,omitempty"`
 }
+
+// Origins.
+const (
+	OriginLocal = "local"
+	OriginFleet = "fleet"
+)
+
+// ParseError is a rule file that failed to parse or validate. Its message is "<file>: <error>".
+type ParseError struct {
+	File string
+	ID   string // the rule's ID when it was read, else ""
+	Err  error
+}
+
+func (e *ParseError) Error() string { return e.File + ": " + e.Err.Error() }
+func (e *ParseError) Unwrap() error { return e.Err }
 
 // Example is one test case of a rule.
 type Example struct {
@@ -49,7 +69,7 @@ type Example struct {
 
 // Limits on what a rule file may contain.
 const (
-	MaxExpressionLen = 4096
+	MaxExpressionLen = 64 << 10 // room for an IP list of 1,000 addresses
 	MaxRuleFileSize  = 256 << 10
 	MaxScore         = 10
 )
@@ -138,7 +158,7 @@ func (r *Rule) Validate() error {
 // errors, so a typo does not silently disable part of a rule.
 func ParseRules(data []byte, file, source string) ([]*Rule, error) {
 	if len(data) > MaxRuleFileSize {
-		return nil, fmt.Errorf("%s: larger than %d bytes", file, MaxRuleFileSize)
+		return nil, &ParseError{File: file, Err: fmt.Errorf("larger than %d bytes", MaxRuleFileSize)}
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
@@ -150,14 +170,14 @@ func ParseRules(data []byte, file, source string) ([]*Rule, error) {
 			break
 		}
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", file, err)
+			return nil, &ParseError{File: file, Err: err}
 		}
 		if r.ID == "" && r.Expression == "" && r.Name == "" {
 			continue // empty document
 		}
 		r.File, r.Source = file, source
 		if err := r.Validate(); err != nil {
-			return nil, fmt.Errorf("%s: %w", file, err)
+			return nil, &ParseError{File: file, ID: r.ID, Err: err}
 		}
 		out = append(out, &r)
 	}

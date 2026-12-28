@@ -56,6 +56,10 @@ Usage:
   flytrap lab up | attack | scan | down    local lab with decoys; watch an agent trip
   flytrap rules status | list | show | update | rollback | pin | unpin | test
                                      rules engine and the signed managed-rules feed
+  flytrap connect --url URL --enroll-token T [--name N]
+                                     connect to a management server (fleet); flytrap up syncs with it
+  flytrap connect --status | flytrap fleet status   fleet connection status
+  flytrap disconnect                 forget the management server's credentials and policy
   flytrap version
 
 Run "flytrap <command> -h" for options. Data lives in $FLYTRAP_HOME (default ~/.flytrap).
@@ -100,6 +104,12 @@ func main() {
 		err = cmdRules(args)
 	case "gateway":
 		err = cmdGateway(args)
+	case "connect":
+		err = cmdConnect(args)
+	case "disconnect":
+		err = cmdDisconnect(args)
+	case "fleet":
+		err = cmdFleet(args)
 	case "benchmark":
 		err = errors.New("the benchmark moved to its own project: trapbench (https://github.com/safenow-ai/trapbench)")
 	case "help", "-h", "--help":
@@ -213,6 +223,9 @@ func cmdUp(args []string) error {
 	if err != nil {
 		return fmt.Errorf("rules: %w", err)
 	}
+	// The management server's stored policy applies before the trap serves anything; the connector
+	// syncs in the background and never blocks trap or gateway traffic.
+	fleetLine := startFleet(rulesCtx, cfg, srv, eng)
 	if err := srv.Start(); err != nil {
 		return err
 	}
@@ -229,6 +242,7 @@ func cmdUp(args []string) error {
 		fmt.Println("  alerts      none configured (dashboard + JSON log only); see docs/configuration.md")
 	}
 	fmt.Printf("  rules       %s\n", rulesSummary(cfg, eng, feedMgr))
+	fmt.Printf("  fleet       %s\n", fleetLine)
 	gw, err := startGateway(cfg, srv, tok)
 	if err != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

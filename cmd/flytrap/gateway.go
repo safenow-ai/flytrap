@@ -36,8 +36,10 @@ func gatewayOptions(cfg *config.Config, cl *client.Client, eng rules.Engine, mod
 
 // remoteEngine is a standalone gateway's rules engine: the managed rules (the embedded bundle, kept
 // up to date from the feed like `flytrap up` does), custom rules from $FLYTRAP_HOME/rules/custom,
-// and the trap server's overrides (config and console), re-read every 30 s so a change made in the
-// console reaches every gateway.
+// and from the trap server its custom rules (GET /api/v1/rules/custom: its custom rules directory
+// and a management server's rules; the gateway's own win on an ID clash), global mode and overrides
+// (config, console and management server), re-read every 30 s so a change made in the console
+// reaches every gateway.
 func remoteEngine(ctx context.Context, cfg *config.Config, cl *client.Client) (rules.Engine, error) {
 	mgr, err := feed.FromConfig(cfg)
 	if err != nil {
@@ -60,6 +62,9 @@ func remoteEngine(ctx context.Context, cfg *config.Config, cl *client.Client) (r
 	if err != nil {
 		log.Printf("rules: %v", err)
 	}
+	// The trap server's custom rules (including a management server's) and global mode.
+	rr := &gateway.RemoteRules{C: cl, Logf: logf, Log: log.Printf}
+	rr.Refresh(eng)
 	go eng.Watch(ctx, 30*time.Second, log.Printf)
 	go func() {
 		t := time.NewTicker(30 * time.Second)
@@ -69,7 +74,7 @@ func remoteEngine(ctx context.Context, cfg *config.Config, cl *client.Client) (r
 			case <-ctx.Done():
 				return
 			case <-t.C:
-				_ = eng.Reload()
+				rr.Refresh(eng)
 			}
 		}
 	}()
@@ -186,7 +191,7 @@ func cmdGateway(args []string) error {
 	if o.Engine == nil {
 		fmt.Println("  rules       none loaded (decoy routes only)")
 	} else {
-		fmt.Printf("  rules       %d loaded (overrides from the trap server)\n", len(o.Engine.Rules()))
+		fmt.Printf("  rules       %d loaded (custom rules, global mode and overrides from the trap server)\n", len(o.Engine.Rules()))
 	}
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)

@@ -40,3 +40,11 @@ func (c *Client) SetRuleOverride(id string, o rules.Override) error {
 	body := map[string]any{"enabled": o.Enabled, "action": o.Action, "mode": o.Mode}
 	return c.do(http.MethodPatch, "/api/v1/rules/"+url.PathEscape(id), body, nil)
 }
+
+// CustomRules returns every custom rule the trap server loads (its custom rules directory and rules
+// from a management server) and its global mode. A server older than 0.4 answers 404
+// (IsStatus(err, http.StatusNotFound)).
+func (c *Client) CustomRules() (trap.CustomRules, error) {
+	var out trap.CustomRules
+	return out, c.do(http.MethodGet, "/api/v1/rules/custom", nil, &out)
+}

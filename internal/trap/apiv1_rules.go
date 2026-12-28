@@ -66,6 +66,7 @@ type apiRule struct {
 	Severity      string       `json:"severity"`
 	Phase         string       `json:"phase"`
 	Source        string       `json:"source"`
+	Origin        string       `json:"origin"`
 	Tags          []string     `json:"tags"`
 	Evidence      []string     `json:"evidence"`
 	Score         float64      `json:"score"`
@@ -75,6 +76,7 @@ type apiRule struct {
 	Mode          string       `json:"mode"`
 	Enabled       bool         `json:"enabled"`
 	Override      *apiOverride `json:"override"`
+	FleetOverride *apiOverride `json:"fleet_override"`
 	HitsLast24h   int          `json:"hits_24h"`
 	Expression    string       `json:"expression"`
 	EvalErrors    int64        `json:"eval_errors"`
@@ -82,7 +84,7 @@ type apiRule struct {
 
 func toAPIRule(ri rules.RuleInfo, hits int) apiRule {
 	a := apiRule{ID: ri.ID, Version: ri.Version, Name: ri.Name, Description: ri.Description, Severity: ri.Severity, Phase: ri.Phase,
-		Source: ri.Source, Tags: ri.Tags, Evidence: ri.Evidence, Score: ri.Score, DefaultAction: ri.DefaultAction, DefaultMode: ri.DefaultMode,
+		Source: ri.Source, Origin: ri.Origin, Tags: ri.Tags, Evidence: ri.Evidence, Score: ri.Score, DefaultAction: ri.DefaultAction, DefaultMode: ri.DefaultMode,
 		Action: ri.Action, Mode: ri.Mode, Enabled: ri.Enabled, HitsLast24h: hits, Expression: ri.Expression, EvalErrors: ri.Errors}
 	if a.Tags == nil {
 		a.Tags = []string{}
@@ -90,8 +92,14 @@ func toAPIRule(ri rules.RuleInfo, hits int) apiRule {
 	if a.Evidence == nil {
 		a.Evidence = []string{}
 	}
+	if a.Origin == "" {
+		a.Origin = rules.OriginLocal
+	}
 	if ri.Override != nil && !ri.Override.Empty() {
 		a.Override = &apiOverride{Enabled: ri.Override.Enabled, Action: ri.Override.Action, Mode: ri.Override.Mode}
+	}
+	if ri.FleetOverride != nil && !ri.FleetOverride.Empty() {
+		a.FleetOverride = &apiOverride{Enabled: ri.FleetOverride.Enabled, Action: ri.FleetOverride.Action, Mode: ri.FleetOverride.Mode}
 	}
 	return a
 }

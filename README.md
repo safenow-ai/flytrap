@@ -175,6 +175,15 @@ Slack, Discord, email, a signed generic webhook, and a JSON-lines log for any SI
 
 Response hooks are off by default: a script that receives the incident JSON on stdin, and a Cloudflare IP block. They are rate-limited and act only on your own systems.
 
+## Many Flytraps, one place
+
+```sh
+flytrap connect --url https://fleet.example.com/api/fleet/v1 --enroll-token <token>
+flytrap fleet status
+```
+
+A connected `flytrap up` sends its events, incidents, decoys and rules to a management server and applies the rule overrides, custom rules and global mode it gets back. The connection is outbound HTTPS only, detection keeps running locally when the server is unreachable, and the protocol is open: [docs/fleet.md](docs/fleet.md).
+
 ## The Agent Trap Benchmark
 
 The numbers above come from **[trapbench](https://github.com/safenow-ai/trapbench)**, our open benchmark for deception against AI agents. It runs real models, any third-party agent or built-in stand-ins against Flytrap, a classic-honeytoken baseline and a no-traps control. Each runs with three prompts: as-is, warned that honeypots exist, and told what has given decoys away before. Run it against your own setup, or plug in another deception tool and compare:
@@ -188,6 +197,7 @@ trapbench run --targets flytrap
 - [Getting started](docs/getting-started.md)
 - [How it works](docs/how-it-works.md)
 - [Gateway](docs/gateway.md) · [Rules](docs/rules.md) · [Console API](docs/api.md)
+- [Fleet: connecting to a management server](docs/fleet.md)
 - [Deploying on Kubernetes](docs/deploy-kubernetes.md) · [Docker Compose](deploy/compose)
 - [File-read tripwires](docs/file-tripwires.md)
 - [Configuration](docs/configuration.md) · [config.example.yaml](config.example.yaml)

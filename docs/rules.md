@@ -135,7 +135,8 @@ rules:
 ```
 
 The console writes overrides to the database (`PATCH /api/v1/rules/{id}`). A database override wins
-over the config file field by field, and both win over the feed: a later feed release that changes a
+over the config file field by field, a management server's override ([fleet.md](fleet.md)) wins
+over both, and all of them win over the feed: a later feed release that changes a
 rule's default mode or action does not touch your choice. Go code writes them with
 `(*rules.Set).SetOverride` (replace, then reload) or `rules.WriteOverride` (merge a partial change).
 

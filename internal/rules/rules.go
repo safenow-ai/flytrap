@@ -107,12 +107,15 @@ type RuleInfo struct {
 	Severity      string    `json:"severity"`
 	Phase         string    `json:"phase"`
 	Source        string    `json:"source"` // managed | custom
+	Origin        string    `json:"origin"` // local | fleet
 	Action        string    `json:"action"` // effective
 	Mode          string    `json:"mode"`   // effective (log when rules.mode is log)
 	Enabled       bool      `json:"enabled"`
 	DefaultAction string    `json:"default_action"`
 	DefaultMode   string    `json:"default_mode"`
-	Override      *Override `json:"override,omitempty"` // merged config + database override
+	Override      *Override `json:"override,omitempty"` // merged config + database + fleet override
+	// FleetOverride is the part of Override set by a management server (it wins over the rest).
+	FleetOverride *Override `json:"fleet_override,omitempty"`
 	Expression    string    `json:"expression"`
 	Evidence      []string  `json:"evidence,omitempty"`
 	Score         float64   `json:"score,omitempty"`

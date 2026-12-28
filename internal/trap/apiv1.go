@@ -104,6 +104,7 @@ func (s *Server) consoleRoutes(mux *http.ServeMux) {
 	api.HandleFunc("GET /api/v1/incidents/{id}", v.getIncident)
 	api.HandleFunc("GET /api/v1/decoys", v.listDecoys)
 	api.HandleFunc("GET /api/v1/rules", v.listRules)
+	api.HandleFunc("GET /api/v1/rules/custom", v.customRules)
 	api.HandleFunc("PATCH /api/v1/rules/{id}", v.patchRule)
 	api.HandleFunc("GET /api/v1/rules/feed", v.feedStatus)
 	api.HandleFunc("POST /api/v1/rules/feed/update", v.feedAction)

@@ -88,3 +88,10 @@ retention_days: 90
 #     auto_update: true             # `flytrap up` checks once per interval, with jitter
 #     interval: 24h
 #     public_keys: []               # extra trusted ed25519 keys (base64), e.g. an enterprise feed
+
+# fleet:                            # report to a management server (docs/fleet.md); or use `flytrap connect`
+#   url: https://fleet.example.com/api/fleet/v1   # https only (http only for 127.0.0.1 / ::1 / localhost)
+#   token: ""                       # an already-issued sensor token, used as is (wins over saved credentials)
+#   enroll_token: ""                # enroll on start when $FLYTRAP_HOME/fleet/credentials.json does not exist
+#   name: ""                        # this sensor's name; default the host name
+#   interval: 15s                   # between syncs, unless the server sets interval_s

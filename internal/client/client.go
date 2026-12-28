@@ -4,6 +4,7 @@ package client
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -44,6 +45,26 @@ func (e ErrNotRunning) Error() string {
 	return fmt.Sprintf("can't reach the trap server at %s (start it with `flytrap up`): %v", e.Base, e.Err)
 }
 
+// HTTPError is a non-2xx answer from the trap server.
+type HTTPError struct {
+	Method, Path string
+	Status       int
+	Message      string // the answer's "error" field, if any
+}
+
+func (e *HTTPError) Error() string {
+	if e.Message != "" {
+		return fmt.Sprintf("%s %s: %s", e.Method, e.Path, e.Message)
+	}
+	return fmt.Sprintf("%s %s: HTTP %d", e.Method, e.Path, e.Status)
+}
+
+// IsStatus reports whether err is an HTTPError with that status.
+func IsStatus(err error, status int) bool {
+	var he *HTTPError
+	return errors.As(err, &he) && he.Status == status
+}
+
 func (c *Client) do(method, path string, in, out any) error {
 	var body io.Reader
 	if in != nil {
@@ -53,7 +74,8 @@ func (c *Client) do(method, path string, in, out any) error {
 		}
 		body = bytes.NewReader(b)
 	}
-	req, err := http.NewRequest(method, c.Base+path, body)
+	// Base may carry a path prefix (https://host/some/prefix): every request goes to Base + path.
+	req, err := http.NewRequest(method, strings.TrimRight(c.Base, "/")+path, body)
 	if err != nil {
 		return err
 	}
@@ -68,13 +90,14 @@ func (c *Client) do(method, path string, in, out any) error {
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 	if resp.StatusCode/100 != 2 {
+		he := &HTTPError{Method: method, Path: path, Status: resp.StatusCode}
 		var e struct {
 			Error string `json:"error"`
 		}
-		if json.Unmarshal(raw, &e) == nil && e.Error != "" {
-			return fmt.Errorf("%s %s: %s", method, path, e.Error)
+		if json.Unmarshal(raw, &e) == nil {
+			he.Message = e.Error
 		}
-		return fmt.Errorf("%s %s: HTTP %d", method, path, resp.StatusCode)
+		return he
 	}
 	if out == nil {
 		return nil

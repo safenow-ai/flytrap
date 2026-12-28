@@ -126,6 +126,9 @@ type Config struct {
 	// Rules is the rules engine and the managed rules feed (see rules.go and docs/rules.md).
 	Rules Rules `yaml:"rules"`
 
+	// Fleet connects this Flytrap to a management server (see fleet.go and docs/fleet.md).
+	Fleet Fleet `yaml:"fleet"`
+
 	// RetentionDays deletes events and incidents older than this. Source IPs can be personal data.
 	RetentionDays int `yaml:"retention_days"`
 }
@@ -176,6 +179,7 @@ func Default() *Config {
 	c.RetentionDays = 90
 	defaultGateway(&c.Gateway)
 	defaultRules(&c.Rules)
+	defaultFleet(&c.Fleet)
 	return c
 }
 
@@ -221,6 +225,7 @@ func (c *Config) applyEnv() {
 	set("FLYTRAP_TAILOR_MODEL", &c.Tailor.Model)
 	set("FLYTRAP_TAILOR_BASE_URL", &c.Tailor.BaseURL)
 	set("FLYTRAP_TAILOR_API_KEY", &c.Tailor.APIKey)
+	c.Fleet.applyEnv()
 }
 
 func (c *Config) fill() {

@@ -18,6 +18,8 @@ export type RuleAction = "log" | "misdirect" | "tarpit" | "block" | "skip";
 export const RULE_ACTIONS: RuleAction[] = ["log", "misdirect", "tarpit", "block", "skip"];
 export type RuleMode = "log" | "enforce";
 export type RuleSource = "managed" | "custom";
+/** local: the rules feed or the custom rules directory; fleet: delivered by a management server */
+export type RuleOrigin = "local" | "fleet";
 export type RulePhase = "request" | "session";
 
 export type Range = "1h" | "24h" | "7d" | "30d";
@@ -327,6 +329,8 @@ export interface Rule {
   severity: Severity;
   phase: RulePhase;
   source: RuleSource;
+  /** Where the rule comes from (servers before 0.4 do not send it: treat as local) */
+  origin?: RuleOrigin;
   tags: string[];
   /** Labels this rule is evidence for */
   evidence: string[];
@@ -339,6 +343,8 @@ export interface Rule {
   mode: RuleMode;
   enabled: boolean;
   override: RuleOverride | null;
+  /** The management server's part of `override`; its fields win over console PATCHes (absent before 0.4) */
+  fleet_override?: RuleOverride | null;
   /** rule-hit events in the last 24 hours (log-mode hits included) */
   hits_24h: number;
   /** CEL expression */

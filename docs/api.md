@@ -55,7 +55,7 @@ Response 200 (and `Set-Cookie: flytrap_console=...`):
   "method": "cookie",
   "csrf_token": "b1d2…",
   "expires_at": "2026-12-19T22:21:07Z",
-  "version": "0.3.0"
+  "version": "0.4.0"
 }
 ```
 
@@ -217,6 +217,7 @@ IP, user agent and Accept-Language.
   "severity": "high",
   "phase": "request",
   "source": "managed",
+  "origin": "local",
   "tags": ["recon", "secrets"],
   "evidence": ["ai_agent", "scanner"],
   "score": 2.5,
@@ -226,6 +227,7 @@ IP, user agent and Accept-Language.
   "mode": "enforce",
   "enabled": true,
   "override": { "enabled": null, "action": null, "mode": "enforce" },
+  "fleet_override": null,
   "hits_24h": 4
 }
 ```
@@ -234,9 +236,14 @@ IP, user agent and Accept-Language.
   `source`: `managed` (from the rules feed) or `custom`.
 - `action`, `mode`, `enabled` are the effective values after overrides and the global
   `rules.mode`. `default_action` / `default_mode` are what the rule file says.
+- `origin`: `local` (the rules feed or the custom rules directory) or `fleet` (a custom rule
+  delivered by a management server, [fleet.md](fleet.md)).
 - `override` is `null` when nothing is overridden. Inside it each field is `null` when that field is
-  not overridden. It merges the config file's overrides with the console's (stored in the database,
-  which win).
+  not overridden. It merges the config file's overrides, the console's (stored in the database, which
+  win over the config) and a management server's (which win over both).
+- `fleet_override` is the management server's part of `override` (same shape), `null` when it sets
+  nothing for this rule. A field set there is fleet-managed: a console `PATCH` of the same field is
+  stored but does not take effect while the fleet sets it.
 - `expression` (string) and `eval_errors` (number: evaluations that errored and failed open since the
   rules were loaded) are also present.
 - `hits_24h` counts `rule-hit` events in the last 24 hours (log-mode hits included).
@@ -381,8 +388,24 @@ Response: `{"items": [Decoy]}`, newest first. Not paginated.
 { "items": [Rule], "global_mode": "enforce", "loaded": true, "feed": FeedStatus | null }
 ```
 
-`global_mode` is `log` when `rules.mode: log` makes every rule simulate-only. `loaded` is `false`
-(and `items` is `[]`) when no rules engine is running.
+`global_mode` is `log` when `rules.mode: log` (or a management server's `global_mode`) makes every
+rule simulate-only. `loaded` is `false` (and `items` is `[]`) when no rules engine is running.
+
+### `GET /api/v1/rules/custom`
+
+Every custom rule this server loads, as YAML: its custom rules directory and rules from a management
+server. Standalone `flytrap gateway` instances read it every 30 s ([gateway.md](gateway.md)).
+
+```json
+{
+  "items": [ { "id": "C-block-list", "yaml": "id: C-block-list\nversion: 1\n…", "origin": "fleet" } ],
+  "global_mode": "enforce"
+}
+```
+
+- `yaml` holds exactly one rule (without its tests). `origin` is `local` or `fleet`.
+- `global_mode` is the effective global mode (`enforce` or `log`).
+- 503 without a rules engine. Servers older than 0.4 answer 404.
 
 ### `PATCH /api/v1/rules/{id}`
 
@@ -412,7 +435,7 @@ verification (the current rules stay in place), 503 when the feed client is not 
   "instances": [
     {
       "id": "gw-web-1",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "mode": "in-process",
       "listen": ":8080",
       "started_at": "2026-12-19T08:00:00Z",
@@ -453,7 +476,7 @@ verification (the current rules stay in place), 503 when the feed client is not 
 
 ```json
 {
-  "version": "0.3.0",
+  "version": "0.4.0",
   "uptime_s": 7200,
   "trap": {
     "public_url": "https://trap.example.com",

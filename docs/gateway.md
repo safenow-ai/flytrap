@@ -46,8 +46,13 @@ Two ways:
    `$FLYTRAP_HOME/admin.token`), and serves `/metrics`, `/healthz` and `/readyz` on
    `gateway.admin_listen` (default `127.0.0.1:9091`; `--admin-listen off` disables it). It loads the
    managed rules (the bundle built into the binary, updated from the feed) and custom rules from its
-   own `$FLYTRAP_HOME`, and takes rule overrides from the trap server every 30 s, so a rule switched
-   to `enforce` in the console applies on every gateway. If the trap server is down at startup, the
+   own `$FLYTRAP_HOME`. Every 30 s it also takes from the trap server its rule overrides
+   (`GET /api/v1/rules`), its custom rules and its global mode (`GET /api/v1/rules/custom`: the
+   trap server's custom rules directory and any rules from a management server, see
+   [fleet.md](fleet.md)), so a rule switched to `enforce` or added in the console or by the
+   management server applies on every gateway. On an ID clash the gateway's own custom rule wins
+   (logged once). The last rules stay while the trap server is unreachable; a trap server older than
+   0.4 (no `/api/v1/rules/custom`) leaves the gateway on its own custom rules and `rules.mode`. If the trap server is down at startup, the
    gateway proxies without decoys and retries; events wait in a queue (up to 10,000, then dropped and
    counted in `flytrap_gateway_events_dropped_total`).
 

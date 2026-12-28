@@ -166,6 +166,7 @@ func localRules(cfg *config.Config) (*feed.Manager, *rules.Set, func(), error) {
 		closeFn()
 		return nil, nil, nil, err
 	}
+	fleetLayer(cfg, eng)
 	return mgr, eng, closeFn, nil
 }
 
@@ -217,12 +218,19 @@ func cmdRules(args []string) error {
 			if r.Override != nil && !r.Override.Empty() {
 				mark = " *"
 			}
-			fmt.Fprintf(w, "%s\t%d\t%s\t%s\t%s\t%s%s\t%v\t%s\t%s\n", r.ID, r.Version, r.Severity, r.Phase, r.Action, r.Mode, mark, r.Enabled, r.Source, r.Name)
+			src := r.Source
+			if r.Origin == rules.OriginFleet {
+				src += " (fleet)"
+			}
+			if r.FleetOverride != nil && !r.FleetOverride.Empty() {
+				mark = " F"
+			}
+			fmt.Fprintf(w, "%s\t%d\t%s\t%s\t%s\t%s%s\t%v\t%s\t%s\n", r.ID, r.Version, r.Severity, r.Phase, r.Action, r.Mode, mark, r.Enabled, src, r.Name)
 		}
 		if err := w.Flush(); err != nil {
 			return err
 		}
-		fmt.Printf("\n%d rules · ruleset %s · * = overridden", len(list), eng.Version())
+		fmt.Printf("\n%d rules · ruleset %s · * = overridden · F = set by the management server", len(list), eng.Version())
 		if eng.GlobalMode() == rules.ModeLog {
 			fmt.Print(" · rules.mode is log: nothing enforces")
 		}

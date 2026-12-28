@@ -2,7 +2,7 @@
 
 Flytrap reads `$FLYTRAP_CONFIG`, or `$FLYTRAP_HOME/config.yaml` (default `~/.flytrap/config.yaml`). Every field is optional; `config.example.yaml` lists them all with comments.
 
-Environment overrides: `FLYTRAP_HOME`, `FLYTRAP_CONFIG`, `FLYTRAP_DASHBOARD_ADDR`, `FLYTRAP_TRAP_ADDR`, `FLYTRAP_PUBLIC_URL`, `FLYTRAP_PG_ADDR`, `FLYTRAP_PG_PUBLIC_HOST`, `FLYTRAP_SLACK_WEBHOOK`, `FLYTRAP_DISCORD_WEBHOOK`, `FLYTRAP_WEBHOOK_URL`, `FLYTRAP_JSON_LOG`, `FLYTRAP_TAILOR_PROVIDER`, `FLYTRAP_TAILOR_MODEL`, `FLYTRAP_TAILOR_BASE_URL`, `FLYTRAP_TAILOR_API_KEY`. The CLI also reads `FLYTRAP_SERVER` and `FLYTRAP_TOKEN` to reach a remote trap server.
+Environment overrides: `FLYTRAP_HOME`, `FLYTRAP_CONFIG`, `FLYTRAP_DASHBOARD_ADDR`, `FLYTRAP_TRAP_ADDR`, `FLYTRAP_PUBLIC_URL`, `FLYTRAP_PG_ADDR`, `FLYTRAP_PG_PUBLIC_HOST`, `FLYTRAP_SLACK_WEBHOOK`, `FLYTRAP_DISCORD_WEBHOOK`, `FLYTRAP_WEBHOOK_URL`, `FLYTRAP_JSON_LOG`, `FLYTRAP_TAILOR_PROVIDER`, `FLYTRAP_TAILOR_MODEL`, `FLYTRAP_TAILOR_BASE_URL`, `FLYTRAP_TAILOR_API_KEY`, `FLYTRAP_FLEET_URL`, `FLYTRAP_FLEET_TOKEN`, `FLYTRAP_FLEET_ENROLL_TOKEN`, `FLYTRAP_FLEET_NAME`. The CLI also reads `FLYTRAP_SERVER` and `FLYTRAP_TOKEN` to reach a remote trap server.
 
 ## Alert channels
 
@@ -48,3 +48,10 @@ the gateway too when `gateway.upstream` or `gateway.routes` is set. Every settin
 The `rules:` section sets the rules engine's global mode (`enforce` or `log`), the custom rules
 directory, per-rule overrides (`enabled`, `action`, `mode`) and the managed rules feed (URL,
 auto-update, interval, extra public keys). See [rules.md](rules.md).
+
+## Fleet
+
+The `fleet:` section (or `flytrap connect`) connects `flytrap up` to a management server: `url`,
+`token` (an already-issued sensor token), `enroll_token` (enroll on start when there are no saved
+credentials), `name` (default: the host name) and `interval` (default `15s`). Credentials saved by
+`flytrap connect` live in `$FLYTRAP_HOME/fleet/credentials.json`. See [fleet.md](fleet.md).

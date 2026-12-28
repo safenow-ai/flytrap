@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.4.0
+
+Fleet: a Flytrap can report to a management server and take its policy from there ([docs/fleet.md](docs/fleet.md)).
+
+**Fleet**
+- `flytrap connect --url URL --enroll-token TOKEN [--name NAME]` enrolls with a management server and saves the sensor credentials (`$FLYTRAP_HOME/fleet/credentials.json`, mode 0600); `flytrap fleet status` (or `flytrap connect --status`) shows the last sync, errors, the policy version and what is waiting; `flytrap disconnect` forgets the server and its policy. Or configure it: a `fleet:` section (`url`, `token`, `enroll_token`, `name`, `interval`) and `FLYTRAP_FLEET_*` variables.
+- `flytrap up` syncs every 15 s in the background: events (by ID), incidents (by last activity), the decoy manifest when it changes, the rules, gateway status, policy status and command results, in the console API's shapes. Cursors move only when the server acknowledges, so nothing is lost on a failed sync. Outbound HTTPS only (plain http only to loopback), no redirects, backoff up to 5 minutes, and a revoked sensor stops syncing without stopping detection.
+- The policy: fleet rule overrides win over the console's and the config's; custom rules from the server load next to your own (a rule that fails to compile is skipped and reported; your own rule wins on an ID clash); a global mode can switch every rule to log. It is stored and applied on start before the first sync, and kept while the server is unreachable.
+- Commands: `test_alert`, `feed_update`, `feed_rollback`, `resync`.
+- The protocol is documented in full, so anyone can write a management server.
+
+**Rules and the console API**
+- Rules carry `origin` (`local` or `fleet`) and `fleet_override` in `GET /api/v1/rules`; `flytrap rules list` marks fleet rules and fleet overrides.
+- New `GET /api/v1/rules/custom`: every custom rule the trap server loads, as YAML, plus its global mode.
+- Rule expressions may be up to 64 KiB (was 4 KiB), enough for an IP list of 1,000 addresses.
+
+**Gateway**
+- A standalone `flytrap gateway` also loads the trap server's custom rules (including a management server's) and global mode every 30 s; its own custom rules win on an ID clash. With a trap server older than 0.4 it works as before.
+
+**Fixes**
+- A remote trap server URL with a path prefix and a trailing slash (`FLYTRAP_SERVER=https://host/prefix/`) works for every remote command.
+
 ## 0.3.0
 
 Flytrap becomes a firewall for AI-agent attackers: a gateway in front of your app, a rules engine with managed rules that update themselves, and a security console.
